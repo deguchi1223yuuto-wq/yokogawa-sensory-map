@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>横川 感覚マップ</title>
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--text:#22252a;--sub:#5d636b;--line:#e2e0d8;--accent:#2f6f6a;--soft:#e6f0ee;--l1:#cfe8e3;--l2:#f2dfa7;--l3:#eab3a3;--empty:#eeece6}
+@media (prefers-color-scheme: dark){:root{--bg:#16181b;--card:#1f2226;--text:#eceae4;--sub:#a3a8ae;--line:#33373c;--accent:#7cc4bb;--soft:#20302e;--l1:#2f5650;--l2:#6b5a26;--l3:#6e3a2e;--empty:#26292d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--sub);font-size:14px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 12px}
+select{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}
+.tabs{display:flex;gap:6px;margin:10px 0 0}
+.tabs button{flex:1;font:inherit;border:none;border-radius:10px;padding:8px;background:var(--soft);color:var(--text)}
+.tabs button.on{background:var(--accent);color:#fff}
+.grid{overflow-x:auto}
+table{border-collapse:separate;border-spacing:3px;width:100%}
+th{font-size:12px;color:var(--sub);font-weight:500;padding:2px}
+td{height:44px;border-radius:8px;background:var(--empty);text-align:center;font-size:12px;cursor:pointer;min-width:28px}
+td.l1{background:var(--l1)} td.l2{background:var(--l2)} td.l3{background:var(--l3)}
+td.sel{outline:2px solid var(--accent)}
+.fine td{height:26px;min-width:18px;font-size:10px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin-top:10px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px}
+.vals{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.vals span{background:var(--soft);border-radius:99px;padding:2px 10px;font-size:13px}
+audio{width:100%;margin:6px 0}
+.small{font-size:13px;color:var(--sub)}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>横川 感覚マップ</h1>
+<p class="sub">場所ごとに、曜日と時間帯で音の大きさや人の量を色で見られます。マスを押すと詳しく見られます。</p>
+
+<div class="card">
+  <label class="small" for="place">場所</label>
+  <select id="place"><option value="">読み込み中…</option></select>
+  <div class="tabs" id="metric">
+    <button data-m="sound" class="on">音</button>
+    <button data-m="crowd">人</button>
+    <button data-m="light">光</button>
+    <button data-m="smell">匂い</button>
+  </div>
+  <div class="tabs" id="grain">
+    <button data-g="coarse" class="on">平日・土日 × 4区分</button>
+    <button data-g="fine">曜日 × 時間</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="grid" id="grid"></div>
+  <div class="legend" id="legend"></div>
+</div>
+
+<div class="card" id="detail" hidden></div>
+
+<p class="small"><a href="./">投稿する</a></p>
+</main>
+
+<script src="config.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const $ = id => document.getElementById(id);
+const cfg = window.SENSORY_CONFIG || {};
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+const WD = ['日','月','火','水','木','金','土'];
+const ORDER = [1,2,3,4,5,6,0];
+const BANDS = [['朝',5,10],['昼',10,16],['夕',16,19],['夜',19,29]];
+const L3 = {crowd:['少ない','ふつう','多い'], light:['暗め','ふつう','まぶしい'], smell:['弱い','ふつう','強い'], feel:['静か','ふつう','うるさい']};
+const LEG = {sound:['静か','ふつう','にぎやか'], crowd:L3.crowd, light:L3.light, smell:L3.smell};
+// 音の段階の境目（dBFS）。データが集まったら調整する
+const SOUND_CUTS = [-60, -45];
+let rows = [], metric = 'sound', grain = 'coarse', selKey = null;
+
+function esc(t){ return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function band(h){ for (let i = 0; i < BANDS.length; i++){ const [ , a, b] = BANDS[i]; const hh = h < 5 ? h + 24 : h; if (hh >= a && hh < b) return i; } return 3; }
+function keyOf(r){ return grain === 'coarse' ? ((r.weekday === 0 || r.weekday === 6) ? 'we' : 'wd') + '-' + band(r.hour) : r.weekday + '-' + r.hour; }
+
+function level(list){
+  if (!list.length) return 0;
+  if (metric === 'sound') {
+    const p = list.reduce((s, r) => s + Math.pow(10, r.avg_dbfs / 10), 0) / list.length;
+    const db = 10 * Math.log10(p);
+    return db < SOUND_CUTS[0] ? 1 : db < SOUND_CUTS[1] ? 2 : 3;
+  }
+  const v = list.map(r => r[metric]).filter(x => x);
+  if (!v.length) return 0;
+  return Math.round(v.reduce((a, b) => a + b, 0) / v.length);
+}
+
+async function init(){
+  const { data, error } = await sb.from('submissions').select('*').eq('status', 'approved').order('recorded_at', { ascending: false }).limit(2000);
+  if (error) { $('grid').innerHTML = '<p class="small">読み込めませんでした：' + esc(error.message) + '</p>'; return; }
+  rows = data;
+  const places = [...new Set(rows.map(r => r.place || '場所未入力'))];
+  $('place').innerHTML = places.length ? places.map(p => '<option>' + esc(p) + '</option>').join('') : '<option value="">まだ承認済みの投稿がありません</option>';
+  render();
+}
+
+function render(){
+  const place = $('place').value;
+  const list = rows.filter(r => (r.place || '場所未入力') === place);
+  const groups = {};
+  list.forEach(r => (groups[keyOf(r)] ||= []).push(r));
+  let html = '';
+  if (grain === 'coarse') {
+    html = '<table><tr><th></th>' + BANDS.map(b => '<th>' + b[0] + '</th>').join('') + '</tr>';
+    [['wd','平日'],['we','土日']].forEach(([k, label]) => {
+      html += '<tr><th>' + label + '</th>';
+      BANDS.forEach((b, i) => { const key = k + '-' + i; const g = groups[key] || []; html += cell(key, g); });
+      html += '</tr>';
+    });
+    html += '</table>';
+  } else {
+    html = '<table class="fine"><tr><th></th>' + ORDER.map(d => '<th>' + WD[d] + '</th>').join('') + '</tr>';
+    for (let h = 0; h < 24; h++) {
+      html += '<tr><th>' + h + '</th>';
+      ORDER.forEach(d => { const key = d + '-' + h; html += cell(key, groups[key] || []); });
+      html += '</tr>';
+    }
+    html += '</table>';
+  }
+  $('grid').innerHTML = html;
+  $('grid').querySelectorAll('td').forEach(td => td.addEventListener('click', () => { selKey = td.dataset.k; render(); showDetail(groups[selKey] || []); }));
+  const names = LEG[metric];
+  $('legend').innerHTML = names.map((n, i) => '<span><i style="background:var(--l' + (i + 1) + ')"></i>' + n + '</span>').join('') + '<span><i style="background:var(--empty)"></i>データなし</span>';
+}
+
+function cell(key, g){
+  const lv = level(g);
+  return '<td data-k="' + key + '" class="' + (lv ? 'l' + lv : '') + (key === selKey ? ' sel' : '') + '">' + (g.length ? g.length : '') + '</td>';
+}
+
+function showDetail(g){
+  const box = $('detail');
+  box.hidden = false;
+  if (!g.length) { box.innerHTML = '<p class="small" style="margin:0">このマスにはまだ投稿がありません。</p>'; return; }
+  box.innerHTML = '<p style="margin:0 0 8px"><b>' + g.length + ' 件の投稿</b></p>' + g.slice(0, 20).map(r => {
+    const d = new Date(r.recorded_at);
+    const vals = Object.keys(L3).map(k => r[k] ? '<span>' + ({crowd:'人',light:'光',smell:'匂い',feel:'音の感じ方'})[k] + '：' + L3[k][r[k]-1] + '</span>' : '').join('');
+    const audio = r.audio_path ? '<audio controls preload="none" src="' + esc(sb.storage.from('recordings').getPublicUrl(r.audio_path).data.publicUrl) + '"></audio>' : '';
+    return '<div style="border-top:1px solid var(--line);padding-top:8px;margin-top:8px"><div class="small">' + d.toLocaleString('ja-JP') + '（' + WD[r.weekday] + '曜）</div><div class="vals"><span>平均 ' + r.avg_dbfs + ' dBFS</span>' + vals + '</div>' + audio + '</div>';
+  }).join('');
+}
+
+$('place').addEventListener('change', () => { selKey = null; $('detail').hidden = true; render(); });
+document.querySelectorAll('#metric button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#metric button').forEach(x => x.classList.remove('on')); b.classList.add('on'); metric = b.dataset.m; render(); }));
+document.querySelectorAll('#grain button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#grain button').forEach(x => x.classList.remove('on')); b.classList.add('on'); grain = b.dataset.g; selKey = null; $('detail').hidden = true; render(); }));
+init();
+</script>
+</body>
+</html>
