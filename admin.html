@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>承認画面</title>
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--text:#22252a;--sub:#5d636b;--line:#e2e0d8;--accent:#2f6f6a;--soft:#e6f0ee;--danger:#a3412f}
+@media (prefers-color-scheme: dark){:root{--bg:#16181b;--card:#1f2226;--text:#eceae4;--sub:#a3a8ae;--line:#33373c;--accent:#7cc4bb;--soft:#20302e;--danger:#e08a78}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 12px}
+input{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);margin:4px 0 10px}
+button{font:inherit;border:none;border-radius:10px;padding:10px 14px;background:var(--accent);color:#fff}
+button.ghost{background:var(--soft);color:var(--text)}
+button.no{background:var(--danger)}
+.tabs{display:flex;gap:6px;margin:0 0 12px}
+.tabs button{flex:1;background:var(--soft);color:var(--text)}
+.tabs button.on{background:var(--accent);color:#fff}
+.meta{font-size:14px;color:var(--sub)}
+.vals{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.vals span{background:var(--soft);border-radius:99px;padding:2px 10px;font-size:13px}
+audio{width:100%;margin:6px 0}
+.actions{display:flex;gap:8px}
+.actions button{flex:1}
+.small{font-size:13px;color:var(--sub)}
+</style>
+</head>
+<body>
+<main>
+<h1>承認画面</h1>
+
+<div class="card" id="login">
+  <p class="small" style="margin-top:0">管理者のアカウントでログインしてください。</p>
+  <label>メールアドレス<input id="email" type="email" autocomplete="username"></label>
+  <label>パスワード<input id="pw" type="password" autocomplete="current-password"></label>
+  <button id="loginBtn">ログイン</button>
+  <p class="small" id="loginMsg"></p>
+</div>
+
+<div id="panel" hidden>
+  <div class="tabs">
+    <button data-s="pending" class="on">承認待ち</button>
+    <button data-s="approved">承認済み</button>
+    <button data-s="rejected">却下</button>
+  </div>
+  <p class="small" id="count"></p>
+  <div id="list"></div>
+  <button class="ghost" id="logout" style="margin-top:12px">ログアウト</button>
+</div>
+</main>
+
+<script src="config.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const $ = id => document.getElementById(id);
+const cfg = window.SENSORY_CONFIG || {};
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+const WD = ['日','月','火','水','木','金','土'];
+const L3 = {crowd:['少ない','ふつう','多い'], light:['暗め','ふつう','まぶしい'], smell:['弱い','ふつう','強い'], feel:['静か','ふつう','うるさい']};
+const NAME = {crowd:'人', light:'光', smell:'匂い', feel:'音の感じ方'};
+let current = 'pending';
+
+function esc(t){ return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function checkAdmin(){
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return false;
+  const { data } = await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle();
+  return !!data;
+}
+
+async function showPanel(){
+  if (await checkAdmin()) { $('login').hidden = true; $('panel').hidden = false; load(); }
+  else {
+    const { data: { user } } = await sb.auth.getUser();
+    if (user) { $('loginMsg').textContent = 'このアカウントは管理者に登録されていません。'; await sb.auth.signOut(); }
+  }
+}
+
+$('loginBtn').addEventListener('click', async () => {
+  $('loginMsg').textContent = 'ログイン中…';
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
+  if (error) { $('loginMsg').textContent = 'ログインできませんでした：' + error.message; return; }
+  $('loginMsg').textContent = '';
+  showPanel();
+});
+$('logout').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); current = b.dataset.s; load();
+}));
+
+async function load(){
+  $('list').innerHTML = '<p class="small">読み込み中…</p>';
+  const { data, error } = await sb.from('submissions').select('*').eq('status', current).order('created_at', { ascending: false }).limit(100);
+  if (error) { $('list').innerHTML = '<p class="small">読み込めませんでした：' + esc(error.message) + '</p>'; return; }
+  $('count').textContent = data.length + ' 件';
+  $('list').innerHTML = '';
+  if (!data.length) { $('list').innerHTML = '<p class="small">ありません。</p>'; return; }
+  for (const r of data) {
+    const d = new Date(r.recorded_at);
+    const card = document.createElement('div'); card.className = 'card';
+    const vals = Object.keys(L3).map(k => r[k] ? '<span>' + NAME[k] + '：' + L3[k][r[k]-1] + '</span>' : '').join('');
+    const audio = r.audio_path ? '<audio controls preload="none" src="' + esc(sb.storage.from('recordings').getPublicUrl(r.audio_path).data.publicUrl) + '"></audio>' : '<p class="small">録音なし</p>';
+    card.innerHTML =
+      '<b>' + esc(r.place || '場所未入力') + '</b>' +
+      '<div class="meta">' + d.toLocaleString('ja-JP') + '（' + WD[r.weekday] + '曜 ' + r.hour + '時台）</div>' +
+      '<div class="vals"><span>平均 ' + r.avg_dbfs + ' dBFS</span><span>最大 ' + r.max_dbfs + ' dBFS</span>' + (r.est_avg_db != null ? '<span>推定 ' + r.est_avg_db + ' dB</span>' : '') + vals + '</div>' +
+      audio +
+      '<div class="actions"></div>';
+    const act = card.querySelector('.actions');
+    const mk = (label, status, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = () => setStatus(r.id, status, b); act.appendChild(b); };
+    if (current !== 'approved') mk('承認', 'approved');
+    if (current !== 'rejected') mk('却下', 'rejected', 'no');
+    if (current !== 'pending') mk('承認待ちに戻す', 'pending', 'ghost');
+    $('list').appendChild(card);
+  }
+}
+
+async function setStatus(id, status, btn){
+  btn.disabled = true;
+  const { error } = await sb.from('submissions').update({ status }).eq('id', id);
+  if (error) { alert('変更できませんでした：' + error.message); btn.disabled = false; return; }
+  load();
+}
+
+showPanel();
+</script>
+</body>
+</html>
