@@ -69,6 +69,8 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--soft);padding:10px;bord
   <audio id="player" controls></audio>
   <pre id="json"></pre>
   <div class="row"><button id="dl">録音を保存</button><button id="copy">結果をコピー</button></div>
+  <button id="send" style="margin-top:10px">送信する（承認待ちで保存）</button>
+  <p class="small" id="sendmsg"></p>
 </div>
 
 <div class="card">
@@ -78,9 +80,11 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--soft);padding:10px;bord
   <input id="offset" type="number" step="0.1" placeholder="未設定">
 </div>
 
-<p class="small">録音は端末の中だけで扱い、どこにも送りません。人の会話が入らない場所で試してください。</p>
+<p class="small">「送信する」を押したときだけ、結果と録音が保存されます。承認されるまでページには出ません。人の会話が入らない場所で録ってください。</p>
 </main>
 
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const $ = id => document.getElementById(id);
 const DURATION = 15;
@@ -150,7 +154,7 @@ $('rec').addEventListener('click', async () => {
     lastResult = {
       place: $('place').value || null,
       recorded_at: d.toISOString(),
-      weekday: ['日','月','火','水','木','金','土'][d.getDay()],
+      weekday: d.getDay(),
       hour: d.getHours(),
       avg_dbfs: +avgDb.toFixed(1),
       max_dbfs: +maxDb.toFixed(1),
@@ -175,6 +179,36 @@ $('dl').addEventListener('click', () => {
   a.href = URL.createObjectURL(lastBlob);
   a.download = 'yokogawa-' + Date.now() + '.' + ext;
   a.click();
+});
+let sent = false;
+$('rec').addEventListener('click', () => { sent = false; $('sendmsg').textContent = ''; });
+$('send').addEventListener('click', async () => {
+  const msg = $('sendmsg');
+  if (!lastResult) { msg.textContent = '先に録音してください。'; return; }
+  if (sent) { msg.textContent = 'この録音は送信済みです。'; return; }
+  const cfg = window.SENSORY_CONFIG || {};
+  if (!window.supabase || !cfg.supabaseUrl || cfg.supabaseUrl.startsWith('ここに')) { msg.textContent = 'まだ保存先が設定されていません（config.js）。'; return; }
+  $('send').disabled = true; msg.textContent = '送信中…';
+  try {
+    const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+    let audio_path = null;
+    if (lastBlob) {
+      const ext = lastBlob.type.includes('webm') ? 'webm' : lastBlob.type.includes('ogg') ? 'ogg' : 'm4a';
+      audio_path = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)) + '.' + ext;
+      const up = await sb.storage.from('recordings').upload(audio_path, lastBlob, {contentType: lastBlob.type || 'audio/mp4'});
+      if (up.error) throw up.error;
+    }
+    const r = lastResult;
+    const ins = await sb.from('submissions').insert({
+      place: r.place, recorded_at: r.recorded_at, weekday: r.weekday, hour: r.hour,
+      avg_dbfs: r.avg_dbfs, max_dbfs: r.max_dbfs, db_offset: r.offset, est_avg_db: r.est_avg_db,
+      crowd: r.crowd, light: r.light, smell: r.smell, feel: r.feel, device: r.device, audio_path
+    });
+    if (ins.error) throw ins.error;
+    sent = true; msg.textContent = '送信しました。承認されるとマップに出ます。';
+  } catch (e) {
+    msg.textContent = '送信できませんでした：' + (e.message || e);
+  } finally { $('send').disabled = false; }
 });
 $('copy').addEventListener('click', () => { if (lastResult) navigator.clipboard?.writeText(JSON.stringify(lastResult)); });
 </script>
