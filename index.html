@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>収録の試作</title>
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--text:#22252a;--sub:#5d636b;--line:#e2e0d8;--accent:#2f6f6a;--soft:#e6f0ee}
+@media (prefers-color-scheme: dark){:root{--bg:#16181b;--card:#1f2226;--text:#eceae4;--sub:#a3a8ae;--line:#33373c;--accent:#7cc4bb;--soft:#20302e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6}
+main{max-width:520px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--sub);font-size:14px;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+button{font:inherit;border:none;border-radius:12px;padding:14px 18px;background:var(--accent);color:#fff;width:100%;font-size:17px}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px}
+.row button{background:var(--soft);color:var(--text);font-size:15px;padding:10px}
+.row button.on{background:var(--accent);color:#fff}
+.big{font-size:44px;font-weight:700;text-align:center;margin:6px 0}
+.meter{height:14px;background:var(--soft);border-radius:99px;overflow:hidden}
+.meter div{height:100%;width:0;background:var(--accent);transition:width .1s}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;margin-top:10px}
+.stats b{display:block;font-size:20px}
+.stats span{font-size:12px;color:var(--sub)}
+label{font-size:14px;color:var(--sub)}
+input,select{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}
+audio{width:100%;margin-top:10px}
+pre{white-space:pre-wrap;font-size:12px;background:var(--soft);padding:10px;border-radius:10px;overflow:auto}
+.small{font-size:13px;color:var(--sub)}
+</style>
+</head>
+<body>
+<main>
+<h1>収録の試作</h1>
+<p class="sub">横川 感覚マップ用。15秒録って、音の大きさを出します。</p>
+
+<div class="card">
+  <label for="place">場所</label>
+  <input id="place" placeholder="例：横川駅前、商店街の入口">
+</div>
+
+<div class="card">
+  <div class="big" id="now">--</div>
+  <div class="meter"><div id="bar"></div></div>
+  <div class="stats">
+    <div><b id="avg">--</b><span>平均</span></div>
+    <div><b id="max">--</b><span>最大</span></div>
+    <div><b id="time">15</b><span>残り秒</span></div>
+  </div>
+  <p class="small" id="unit">単位：dBFS（端末の生の値。0に近いほど大きい）</p>
+  <button id="rec" style="margin-top:8px">15秒録る</button>
+</div>
+
+<div class="card">
+  <p style="margin:0 0 8px">人の量</p>
+  <div class="row" data-k="crowd"><button>少ない</button><button>ふつう</button><button>多い</button></div>
+  <p style="margin:12px 0 8px">光のまぶしさ</p>
+  <div class="row" data-k="light"><button>暗め</button><button>ふつう</button><button>まぶしい</button></div>
+  <p style="margin:12px 0 8px">匂いの強さ</p>
+  <div class="row" data-k="smell"><button>弱い</button><button>ふつう</button><button>強い</button></div>
+  <p style="margin:12px 0 8px">音の感じ方</p>
+  <div class="row" data-k="feel"><button>静か</button><button>ふつう</button><button>うるさい</button></div>
+</div>
+
+<div class="card" id="result" hidden>
+  <p style="margin:0 0 6px"><b>結果</b></p>
+  <audio id="player" controls></audio>
+  <pre id="json"></pre>
+  <div class="row"><button id="dl">録音を保存</button><button id="copy">結果をコピー</button></div>
+</div>
+
+<div class="card">
+  <p style="margin:0 0 6px"><b>機種の補正</b></p>
+  <p class="small">基準の端末（または騒音計）と同じ場所で測り、その値との差を入れると「推定dB」も出します。この端末にだけ保存されます。</p>
+  <label for="offset">補正値（dBFS に足す数）</label>
+  <input id="offset" type="number" step="0.1" placeholder="未設定">
+</div>
+
+<p class="small">録音は端末の中だけで扱い、どこにも送りません。人の会話が入らない場所で試してください。</p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const DURATION = 15;
+const state = {crowd:null, light:null, smell:null, feel:null};
+let lastBlob = null, lastResult = null;
+
+document.querySelectorAll('.row[data-k]').forEach(row => {
+  row.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {
+    row.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    state[row.dataset.k] = i + 1;
+  }));
+});
+
+const offInput = $('offset');
+offInput.value = localStorage.getItem('dbOffset') ?? '';
+offInput.addEventListener('input', () => { localStorage.setItem('dbOffset', offInput.value); updateUnit(); });
+function offset(){ const v = parseFloat(offInput.value); return isNaN(v) ? null : v; }
+function updateUnit(){ $('unit').textContent = offset() === null ? '単位：dBFS（端末の生の値。0に近いほど大きい）' : '単位：推定dB（補正値 ' + offset() + ' を足した値）'; }
+updateUnit();
+function show(v){ if (!isFinite(v)) return '--'; const o = offset(); return (o === null ? v : v + o).toFixed(1); }
+
+$('rec').addEventListener('click', async () => {
+  $('rec').disabled = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    await ctx.resume();
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser(); an.fftSize = 2048;
+    src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+
+    const chunks = [];
+    let rec = null;
+    if (window.MediaRecorder) { rec = new MediaRecorder(stream); rec.ondataavailable = e => e.data.size && chunks.push(e.data); rec.start(); }
+
+    let sumPow = 0, n = 0, maxDb = -Infinity;
+    const start = performance.now();
+    await new Promise(done => {
+      const tick = () => {
+        an.getFloatTimeDomainData(buf);
+        let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+        const ms = s / buf.length;
+        const db = 10 * Math.log10(ms || 1e-12);
+        sumPow += ms; n++; if (db > maxDb) maxDb = db;
+        const avgDb = 10 * Math.log10(sumPow / n || 1e-12);
+        $('now').textContent = show(db);
+        $('avg').textContent = show(avgDb);
+        $('max').textContent = show(maxDb);
+        $('bar').style.width = Math.max(0, Math.min(100, (db + 90) / 90 * 100)) + '%';
+        const left = DURATION - (performance.now() - start) / 1000;
+        $('time').textContent = Math.max(0, Math.ceil(left));
+        if (left > 0) setTimeout(tick, 100); else done();
+      };
+      tick();
+    });
+
+    const avgDb = 10 * Math.log10(sumPow / n || 1e-12);
+    if (rec) { await new Promise(r => { rec.onstop = r; rec.stop(); }); }
+    stream.getTracks().forEach(t => t.stop());
+    ctx.close();
+
+    lastBlob = chunks.length ? new Blob(chunks, {type: chunks[0].type || 'audio/mp4'}) : null;
+    if (lastBlob) $('player').src = URL.createObjectURL(lastBlob);
+    const d = new Date();
+    lastResult = {
+      place: $('place').value || null,
+      recorded_at: d.toISOString(),
+      weekday: ['日','月','火','水','木','金','土'][d.getDay()],
+      hour: d.getHours(),
+      avg_dbfs: +avgDb.toFixed(1),
+      max_dbfs: +maxDb.toFixed(1),
+      offset: offset(),
+      est_avg_db: offset() === null ? null : +(avgDb + offset()).toFixed(1),
+      crowd: state.crowd, light: state.light, smell: state.smell, feel: state.feel,
+      device: navigator.userAgent
+    };
+    $('json').textContent = JSON.stringify(lastResult, null, 2);
+    $('result').hidden = false;
+  } catch (e) {
+    alert('マイクが使えませんでした：' + e.message + '\nhttps のページで開いているか、マイクの許可を確認してください。');
+  } finally {
+    $('rec').disabled = false;
+  }
+});
+
+$('dl').addEventListener('click', () => {
+  if (!lastBlob) return;
+  const a = document.createElement('a');
+  const ext = (lastBlob.type.includes('webm') ? 'webm' : lastBlob.type.includes('ogg') ? 'ogg' : 'm4a');
+  a.href = URL.createObjectURL(lastBlob);
+  a.download = 'yokogawa-' + Date.now() + '.' + ext;
+  a.click();
+});
+$('copy').addEventListener('click', () => { if (lastResult) navigator.clipboard?.writeText(JSON.stringify(lastResult)); });
+</script>
+</body>
+</html>
