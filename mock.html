@@ -3,335 +3,395 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f7f6f2">
-<title>横川 感覚マップ（見本）</title>
+<title>横川 感覚マップ（見本 v2）</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{
-  --bg:#f7f6f2;--surface:#ffffff;--surface2:#efede7;--text:#1f2328;--sub:#636a73;--line:#e3e0d8;
-  --accent:#2f6f6a;--accent-soft:#dcebe8;--shadow:0 4px 18px rgba(20,30,30,.12);
-  --tab-h:64px;
+  --bg:#f2f2f0;--surface:#ffffff;--fill:#ececea;--text:#1c1f23;--sub:#6b7178;--faint:#9aa0a6;--sep:rgba(60,60,67,.14);
+  --accent:#2f6f6a;--accent-soft:rgba(47,111,106,.12);--bar:rgba(255,255,255,.86);
+  --r:8px;--r-s:6px;--tab-h:56px;
 }
 @media (prefers-color-scheme: dark){:root{
-  --bg:#15171a;--surface:#1f2226;--surface2:#2a2e33;--text:#eceae4;--sub:#a3a8ae;--line:#33373c;
-  --accent:#7cc4bb;--accent-soft:#22403c;--shadow:0 4px 18px rgba(0,0,0,.5);
+  --bg:#0f1012;--surface:#1c1d20;--fill:#2a2b2f;--text:#ecebe6;--sub:#9fa4aa;--faint:#6d7278;--sep:rgba(235,235,245,.12);
+  --accent:#7cc4bb;--accent-soft:rgba(124,196,187,.16);--bar:rgba(28,29,32,.86);
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overscroll-behavior:none}
-button{font:inherit;color:inherit;cursor:pointer}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:none;padding:0}
+.num{font-variant-numeric:tabular-nums}
 .screen{position:fixed;inset:0;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));display:none;overflow:auto}
 .screen.on{display:block}
 
-/* 下のタブ */
-nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--line);display:flex;z-index:2000}
-nav button{flex:1;border:none;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--sub)}
-nav button svg{width:26px;height:26px}
-nav button.on{color:var(--accent);font-weight:600}
+/* タブバー */
+nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--bar);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid var(--sep);display:flex;z-index:2000}
+nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;color:var(--faint)}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--accent)}
 
-/* 地図 */
-#map{position:absolute;inset:0}
-.floating{position:absolute;left:12px;right:12px;z-index:1000}
-#mapTop{top:calc(12px + env(safe-area-inset-top))}
-.search{display:flex;align-items:center;gap:8px;background:var(--surface);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);font-size:15px;color:var(--sub)}
-.search b{color:var(--text);font-weight:600}
-.chips{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;border:none;border-radius:99px;padding:8px 16px;background:var(--surface);box-shadow:var(--shadow);font-size:15px;display:flex;align-items:center;gap:6px}
-.chip.on{background:var(--accent);color:#fff}
-.chip .dot{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.6}
-#mapBottom{bottom:12px}
-.timecard{background:var(--surface);border-radius:18px;padding:12px 14px;box-shadow:var(--shadow)}
-.timehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.timehead .now{font-size:20px;font-weight:700}
-.seg{display:flex;background:var(--surface2);border-radius:10px;padding:3px}
-.seg button{border:none;background:none;border-radius:8px;padding:6px 12px;font-size:14px;color:var(--sub)}
-.seg button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.slider{display:flex;align-items:center;gap:10px}
-.play{width:40px;height:40px;flex:none;border:none;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
-input[type=range]{flex:1;accent-color:var(--accent);height:28px}
-.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);padding:0 2px 0 50px}
-.legend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub);margin-top:8px}
-.legend .bar{flex:1;height:8px;border-radius:99px}
-.locate{position:absolute;right:12px;z-index:1000;width:48px;height:48px;border-radius:50%;border:none;background:var(--surface);box-shadow:var(--shadow);color:var(--accent);display:grid;place-items:center}
+/* セグメント */
+.seg{display:flex;background:var(--fill);border-radius:var(--r);padding:2px;gap:2px}
+.seg button{flex:1;border-radius:var(--r-s);padding:5px 6px;font-size:13px;color:var(--sub);white-space:nowrap}
+.seg button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 
-/* 下から出るシート */
-.sheet{position:fixed;left:0;right:0;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));z-index:2500;background:var(--surface);border-radius:20px 20px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding:10px 18px 20px;transform:translateY(110%);transition:transform .25s ease;max-height:70%;overflow:auto}
-.sheet.on{transform:none}
-.grab{width:40px;height:5px;border-radius:99px;background:var(--line);margin:0 auto 12px}
-.sheet h2{font-size:20px;margin:0 0 2px}
-.sheet .sub{color:var(--sub);font-size:14px;margin:0 0 14px}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
-.stat{background:var(--surface2);border-radius:12px;padding:10px 6px;text-align:center}
-.stat .v{font-size:15px;font-weight:700}
-.stat .k{font-size:12px;color:var(--sub)}
-.stat .sw{width:22px;height:6px;border-radius:99px;margin:6px auto 0}
-.clip{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
-.clip .pb{width:40px;height:40px;border-radius:50%;border:none;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
-.clip .t{font-size:14px}
-.clip .s{font-size:12px;color:var(--sub)}
-.backdrop{position:fixed;inset:0;z-index:2400;background:rgba(0,0,0,.2);display:none}
-.backdrop.on{display:block}
+/* グループ（iOSの設定画面のようなまとまり） */
+.group-h{font-size:12px;color:var(--sub);margin:18px 16px 6px;letter-spacing:.02em}
+.group{background:var(--surface);border-radius:var(--r);margin:0 12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:10px;padding:10px 14px;min-height:44px;position:relative}
+.row + .row::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:.5px solid var(--sep)}
+.row .lbl{flex:1;min-width:0}
+.row .lbl small{display:block;color:var(--sub);font-size:12px}
+.row .val{color:var(--sub);font-size:14px;text-align:right}
+.row .val b{color:var(--text);font-weight:600}
+.group-f{font-size:12px;color:var(--faint);margin:6px 16px 0}
+.dot{width:10px;height:10px;border-radius:3px;flex:none}
+
+/* 地図画面 */
+#map{position:absolute;inset:0;background:var(--bg)}
+.mapbar{position:absolute;top:0;left:0;right:0;z-index:1000;background:var(--bar);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:.5px solid var(--sep);padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+.mapbar .title{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+.mapbar .title b{font-size:17px}
+.mapbar .title span{font-size:12px;color:var(--sub)}
+.ctx{display:flex;gap:12px;font-size:12px;color:var(--sub);margin-top:6px}
+.ctx b{color:var(--text);font-weight:600}
+.locate{position:absolute;right:12px;z-index:1000;width:40px;height:40px;border-radius:var(--r);background:var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.18);color:var(--accent);display:grid;place-items:center}
+.panel{position:absolute;left:0;right:0;bottom:0;z-index:1000;background:var(--surface);border-radius:12px 12px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.12);padding:6px 0 10px;max-height:62%;overflow:auto}
+.grab{width:36px;height:4px;border-radius:99px;background:var(--sep);margin:0 auto 8px}
+.ph{display:flex;align-items:center;gap:10px;padding:0 14px 8px}
+.ph .t{flex:1}
+.ph .t b{font-size:16px;display:block}
+.ph .t span{font-size:12px;color:var(--sub)}
+.ph .x{width:28px;height:28px;border-radius:50%;background:var(--fill);color:var(--sub);display:grid;place-items:center}
+/* 時間ごとの帯（天気アプリの1時間ごとの予報のような） */
+.hours{display:flex;gap:2px;align-items:flex-end;height:64px;padding:0 14px}
+.hours button{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.hours i{display:block;width:100%;border-radius:2px 2px 0 0;min-height:3px}
+.hours button.sel i{outline:2px solid var(--text);outline-offset:1px}
+.hlabels{display:flex;padding:3px 14px 0;font-size:10px;color:var(--faint)}
+.hlabels span{flex:1;text-align:left}
+.hctl{display:flex;align-items:center;gap:8px;padding:8px 14px 0}
+.play{width:30px;height:30px;border-radius:var(--r-s);background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+.legend{flex:1;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub)}
+.legend .bar{flex:1;height:6px;border-radius:3px}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep);margin:10px 0 0}
+.summary div{padding:8px 14px}
+.summary div + div{border-left:.5px solid var(--sep)}
+.summary b{display:block;font-size:17px}
+.summary span{font-size:11px;color:var(--sub)}
+.mrow{display:grid;grid-template-columns:70px 1fr 64px;align-items:center;gap:10px;padding:7px 14px;font-size:14px}
+.mrow + .mrow{border-top:.5px solid var(--sep)}
+.mrow .k{color:var(--sub);font-size:13px}
+.track{height:6px;background:var(--fill);border-radius:3px;position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.track u{position:absolute;top:-3px;width:2px;height:12px;background:var(--text);opacity:.45}
+.mrow .v{text-align:right;font-size:13px}
+.sec{font-size:12px;color:var(--sub);padding:12px 14px 4px}
+.clip{display:flex;align-items:center;gap:10px;padding:8px 14px}
+.clip + .clip{border-top:.5px solid var(--sep)}
+.clip .pb{width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+.clip .t{flex:1;font-size:14px}
+.clip .t small{display:block;font-size:12px;color:var(--sub)}
+.wave{display:flex;gap:1px;align-items:center;height:20px;width:64px}
+.wave i{flex:1;background:var(--faint);border-radius:1px}
+
+/* 大見出しのある画面 */
+.large{padding:calc(14px + env(safe-area-inset-top)) 16px 4px}
+.large h1{font-size:30px;margin:0;letter-spacing:.01em}
+.large p{margin:2px 0 0;color:var(--sub);font-size:13px}
+.pad{padding:10px 12px 0}
 
 /* 記録 */
-.page{max-width:520px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 18px 24px}
-.page h1{font-size:28px;margin:6px 0 4px}
-.page .lead{color:var(--sub);font-size:15px;margin:0 0 18px}
-.where{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15px}
-.where .pin{color:var(--accent)}
-.where small{display:block;color:var(--sub);font-size:12px}
-.recwrap{display:grid;place-items:center;margin:28px 0 10px;position:relative}
-.ring{width:220px;height:220px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent) var(--p,0%), var(--surface2) 0);transition:background .1s}
-.recbtn{width:184px;height:184px;border-radius:50%;border:none;background:var(--surface);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
-.recbtn .icon{width:58px;height:58px;border-radius:50%;background:#d9534f;transition:all .2s}
-.recbtn.rec .icon{width:40px;height:40px;border-radius:10px}
-.recbtn .lbl{font-size:15px;color:var(--sub);margin-top:6px}
-.recbtn .db{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
-.hint{text-align:center;color:var(--sub);font-size:13px;min-height:20px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}
-.card h3{margin:0 0 4px;font-size:17px}
-.qa{margin-top:14px}
-.qa .q{font-size:14px;color:var(--sub);margin-bottom:6px}
-.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.opts button{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:12px 4px;font-size:15px}
-.opts button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
-.primary{width:100%;border:none;border-radius:14px;padding:16px;background:var(--accent);color:#fff;font-size:17px;font-weight:600;margin-top:18px}
-.ghost{width:100%;border:none;border-radius:14px;padding:12px;background:none;color:var(--sub);font-size:15px;margin-top:6px}
-.result{display:flex;gap:10px}
-.result div{flex:1;background:var(--surface2);border-radius:12px;padding:10px;text-align:center}
-.result b{display:block;font-size:20px}
-.result span{font-size:12px;color:var(--sub)}
+.meter{padding:14px}
+.meter .big{display:flex;align-items:baseline;gap:6px}
+.meter .big b{font-size:40px;font-weight:700;letter-spacing:-.02em}
+.meter .big span{color:var(--sub);font-size:13px}
+.lvl{height:8px;background:var(--fill);border-radius:4px;overflow:hidden;margin:8px 0 4px;position:relative}
+.lvl i{position:absolute;left:0;top:0;bottom:0;width:0;transition:width .1s}
+.lvlscale{display:flex;justify-content:space-between;font-size:10px;color:var(--faint)}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);border-top:.5px solid var(--sep)}
+.trio div{padding:8px 14px}
+.trio div + div{border-left:.5px solid var(--sep)}
+.trio b{display:block;font-size:16px}
+.trio span{font-size:11px;color:var(--sub)}
+.recbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border-top:.5px solid var(--sep);color:#c9443f;font-weight:600}
+.recbtn .ic{width:14px;height:14px;border-radius:50%;background:#c9443f}
+.recbtn.rec .ic{border-radius:3px}
+.row .seg{width:180px;flex:none}
+.cta{margin:16px 12px 0;width:calc(100% - 24px);padding:13px;border-radius:var(--r);background:var(--accent);color:#fff;font-weight:600;font-size:16px}
+.cta:disabled{opacity:.4}
 
-/* 一覧 */
-.seg.big{margin-bottom:14px}
-.seg.big button{flex:1;padding:8px}
-.place{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;width:100%;text-align:left}
-.place .badge{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px;flex:none}
-.place .nm{font-size:16px;font-weight:600}
-.place .meta{font-size:13px;color:var(--sub)}
-.mini{display:flex;gap:3px;margin-top:6px}
-.mini i{flex:1;height:6px;border-radius:99px}
-.mini-l{display:flex;gap:3px;font-size:10px;color:var(--sub);margin-top:2px}
-.mini-l span{flex:1;text-align:center}
-.chev{margin-left:auto;color:var(--sub)}
-
-.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + 20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#222;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:all .25s;z-index:3000;white-space:nowrap}
-.toast.on{opacity:1;transform:translateX(-50%)}
-.mockflag{position:fixed;top:calc(4px + env(safe-area-inset-top));right:8px;z-index:3000;font-size:11px;background:#d9a441;color:#fff;border-radius:99px;padding:2px 8px}
+.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;transition:opacity .2s;z-index:3000;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1}
+.flag{position:fixed;top:calc(4px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:3000;font-size:10px;background:#c99a3a;color:#fff;border-radius:4px;padding:1px 6px}
+.leaflet-control-attribution{font-size:9px!important;background:transparent!important}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<span class="mockflag">見本</span>
+<span class="flag">見本 v2・データは作り物</span>
 
-<!-- 地図 -->
+<!-- ============ 地図 ============ -->
 <section class="screen on" id="s-map">
   <div id="map"></div>
-  <div class="floating" id="mapTop">
-    <div class="search">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <span><b>横川</b>　場所をさがす</span>
+  <div class="mapbar">
+    <div class="title"><b>横川</b><span id="updated">広島市西区</span></div>
+    <div class="seg" id="metricSeg">
+      <button class="on" data-m="sound">音</button><button data-m="crowd">人混み</button><button data-m="light">まぶしさ</button><button data-m="smell">におい</button>
     </div>
-    <div class="chips" id="metricChips">
-      <button class="chip on" data-m="sound"><span class="dot"></span>音</button>
-      <button class="chip" data-m="crowd"><span class="dot"></span>人混み</button>
-      <button class="chip" data-m="light"><span class="dot"></span>まぶしさ</button>
-      <button class="chip" data-m="smell"><span class="dot"></span>におい</button>
-    </div>
+    <div class="ctx"><span><b id="ctxWhen">平日 12時</b> の様子</span><span>記録 <b class="num" id="ctxN">0</b> 件</span><span>表示 <b class="num" id="ctxCells">0</b> 地点</span></div>
   </div>
-  <button class="locate" id="locate" style="bottom:190px" aria-label="現在地">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-  </button>
-  <div class="floating" id="mapBottom">
-    <div class="timecard">
-      <div class="timehead">
-        <span class="now" id="nowLabel">12時ごろ</span>
-        <div class="seg" id="daySeg"><button class="on" data-d="wd">平日</button><button data-d="we">土日</button></div>
-      </div>
-      <div class="slider">
-        <button class="play" id="play" aria-label="再生"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></button>
-        <input type="range" id="hour" min="0" max="23" value="12">
-      </div>
-      <div class="ticks"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
-      <div class="legend"><span id="lo">静か</span><div class="bar" id="bar"></div><span id="hi">にぎやか</span></div>
-    </div>
-  </div>
+  <button class="locate" id="locate" aria-label="現在地"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l7.5 2.9L13.4 21z"/></svg></button>
+  <div class="panel" id="panel"><div class="grab"></div><div id="panelBody"></div></div>
 </section>
 
-<!-- 記録 -->
+<!-- ============ 記録 ============ -->
 <section class="screen" id="s-rec">
-  <div class="page">
-    <h1>記録する</h1>
-    <p class="lead">15秒だけ周りの音を録って、感じたことを3つ選びます。</p>
-    <div class="where"><span class="pin">●</span><div>現在地を使います<small>保存されるのは約50mのマス単位です</small></div></div>
-    <div class="recwrap"><div class="ring" id="ring"><button class="recbtn" id="recbtn"><span class="icon"></span><span class="lbl" id="recLbl">押して録音</span></button></div></div>
-    <p class="hint" id="hint">人の会話が入らない場所で録ってください</p>
-    <div id="after" hidden>
-      <div class="card">
-        <h3>録れました</h3>
-        <div class="result"><div><b id="rAvg">-52</b><span>平均（dBFS）</span></div><div><b id="rMax">-38</b><span>最大（dBFS）</span></div><div><b>15秒</b><span>長さ</span></div></div>
-        <div class="qa"><div class="q">人の多さは？</div><div class="opts" data-k="crowd"><button>少ない</button><button>ふつう</button><button>多い</button></div></div>
-        <div class="qa"><div class="q">光のまぶしさは？</div><div class="opts" data-k="light"><button>暗め</button><button>ふつう</button><button>まぶしい</button></div></div>
-        <div class="qa"><div class="q">においは？</div><div class="opts" data-k="smell"><button>弱い</button><button>ふつう</button><button>強い</button></div></div>
-        <button class="primary" id="send">送信する</button>
-        <button class="ghost" id="redo">録り直す</button>
-      </div>
+  <div class="large"><h1>記録</h1><p>15秒の音と、そのとき感じたことを残します</p></div>
+
+  <div class="group-h">場所と時刻</div>
+  <div class="group">
+    <div class="row"><span class="lbl">場所<small>約50mのマス単位で保存</small></span><span class="val"><b>横川駅前付近</b><br><span class="num">誤差 ±12m</span></span></div>
+    <div class="row"><span class="lbl">時刻</span><span class="val num" id="recNow">--</span></div>
+  </div>
+
+  <div class="group-h">音</div>
+  <div class="group">
+    <div class="meter">
+      <div class="big"><b class="num" id="live">--</b><span>dBFS・いまの大きさ</span></div>
+      <div class="lvl"><i id="lvl"></i></div>
+      <div class="lvlscale"><span>-80 静か</span><span>-50</span><span>-20 大きい</span></div>
     </div>
+    <div class="trio">
+      <div><b class="num" id="rAvg">--</b><span>平均</span></div>
+      <div><b class="num" id="rMax">--</b><span>最大</span></div>
+      <div><b class="num" id="rT">15.0</b><span>残り秒</span></div>
+    </div>
+    <button class="recbtn" id="recbtn"><span class="ic"></span><span id="recLbl">録音を始める</span></button>
   </div>
+  <div class="group-f">人の会話が入らない場所で録ってください。補正値：未設定（端末ごとの差は後で揃えます）</div>
+
+  <div class="group-h">感じたこと</div>
+  <div class="group" id="feel">
+    <div class="row"><span class="lbl">人の多さ</span><div class="seg" data-k="crowd"><button>少ない</button><button>ふつう</button><button>多い</button></div></div>
+    <div class="row"><span class="lbl">まぶしさ</span><div class="seg" data-k="light"><button>暗め</button><button>ふつう</button><button>強い</button></div></div>
+    <div class="row"><span class="lbl">におい</span><div class="seg" data-k="smell"><button>弱い</button><button>ふつう</button><button>強い</button></div></div>
+    <div class="row"><span class="lbl">音の感じ方</span><div class="seg" data-k="feel"><button>静か</button><button>ふつう</button><button>つらい</button></div></div>
+  </div>
+  <button class="cta" id="send" disabled>送信する（承認後に地図へ）</button>
+  <div class="group-f" style="text-align:center;margin-bottom:24px" id="sendNote">録音が終わると送信できます</div>
 </section>
 
-<!-- 一覧 -->
+<!-- ============ 一覧 ============ -->
 <section class="screen" id="s-list">
-  <div class="page">
-    <h1>場所の一覧</h1>
-    <p class="lead">よく行く場所が、時間帯ごとにどんな感じかを見られます。</p>
-    <div class="seg big" id="listMetric"><button class="on" data-m="sound">音</button><button data-m="crowd">人混み</button><button data-m="light">まぶしさ</button><button data-m="smell">におい</button></div>
-    <div id="places"></div>
-  </div>
+  <div class="large"><h1>場所</h1><p id="listCtx">いま（平日 12時）の様子</p></div>
+  <div class="pad"><div class="seg" id="listSeg"><button class="on" data-m="sound">音</button><button data-m="crowd">人混み</button><button data-m="light">まぶしさ</button><button data-m="smell">におい</button></div></div>
+  <div id="listBody"></div>
+  <div class="group-f" style="margin:14px 16px 24px">右の小さな帯は0時から23時までの変化です。記録が少ない場所は薄く表示しています。</div>
 </section>
 
-<div class="backdrop" id="backdrop"></div>
-<div class="sheet" id="sheet"><div class="grab"></div><div id="sheetBody"></div></div>
 <div class="toast" id="toast"></div>
 
 <nav>
   <button class="on" data-s="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>地図</button>
   <button data-s="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>記録</button>
-  <button data-s="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>一覧</button>
+  <button data-s="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>場所</button>
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const STOPS = [[0,[64,170,160]],[0.35,[150,200,90]],[0.6,[245,205,70]],[0.8,[240,140,60]],[1,[215,70,60]]];
-function color(t){ t = Math.max(0, Math.min(1, t)); for (let i = 1; i < STOPS.length; i++){ const [a, ca] = STOPS[i-1], [b, cb] = STOPS[i]; if (t <= b){ const k = (t - a) / (b - a); return 'rgb(' + ca.map((v, j) => Math.round(v + (cb[j] - v) * k)).join(',') + ')'; } } }
-const ENDS = {sound:['静か','にぎやか'], crowd:['少ない','多い'], light:['暗め','まぶしい'], smell:['弱い','強い']};
-const NAMES = {sound:'音', crowd:'人混み', light:'まぶしさ', smell:'におい'};
-function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2200); }
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const STOPS = [[0,[58,160,150]],[0.35,[140,196,92]],[0.6,[240,200,70]],[0.8,[236,136,58]],[1,[206,64,58]]];
+function rgb(t){ t = Math.max(0, Math.min(1, t)); for (let i = 1; i < STOPS.length; i++){ const [a, ca] = STOPS[i-1], [b, cb] = STOPS[i]; if (t <= b){ const k = (t - a) / (b - a); return ca.map((v, j) => Math.round(v + (cb[j] - v) * k)); } } return STOPS[4][1]; }
+const color = t => 'rgb(' + rgb(t).join(',') + ')';
+const M = {
+  sound:{name:'音', lo:'静か', hi:'にぎやか', fmt:v => (-72 + v * 40).toFixed(0) + ' dB', words:['静か','ふつう','にぎやか']},
+  crowd:{name:'人混み', lo:'少ない', hi:'多い', fmt:v => '約' + Math.round(v * 60) + '人', words:['少ない','ふつう','多い']},
+  light:{name:'まぶしさ', lo:'暗め', hi:'まぶしい', fmt:v => (1 + v * 2).toFixed(1) + ' / 3', words:['暗め','ふつう','まぶしい']},
+  smell:{name:'におい', lo:'弱い', hi:'強い', fmt:v => (1 + v * 2).toFixed(1) + ' / 3', words:['弱い','ふつう','強い']}
+};
+const word = (m, v) => M[m].words[v < .35 ? 0 : v < .65 ? 1 : 2];
+function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2000); }
 
-// ===== 見本のデータ（本物ではありません） =====
-const LAT = 0.00045, LNG = 0.00055, C = [34.4108, 132.4500];
-function rnd(s){ s = Math.sin(s) * 10000; return s - Math.floor(s); }
+// ===== 作り物のデータ =====
+const C = [34.4110, 132.4500], LAT = 0.00045, LNG = 0.00055;
+function rnd(s){ s = Math.sin(s * 9.13) * 43758.5; return s - Math.floor(s); }
 const SPOTS = [
-  {name:'横川駅前', di:0, dj:0, base:{sound:.75,crowd:.8,light:.6,smell:.4}},
-  {name:'横川商店街の入口', di:2, dj:2, base:{sound:.6,crowd:.65,light:.5,smell:.6}},
-  {name:'商店街の中ほど', di:4, dj:3, base:{sound:.45,crowd:.55,light:.4,smell:.7}},
-  {name:'電停のあたり', di:-1, dj:2, base:{sound:.7,crowd:.6,light:.55,smell:.3}},
-  {name:'川沿いの道', di:6, dj:-3, base:{sound:.2,crowd:.2,light:.3,smell:.2}},
-  {name:'公園', di:-4, dj:-2, base:{sound:.25,crowd:.3,light:.35,smell:.25}}
+  {name:'横川駅前', di:0, dj:0, base:{sound:.75,crowd:.8,light:.6,smell:.35}, n:46},
+  {name:'商店街の入口', di:2, dj:2, base:{sound:.6,crowd:.65,light:.55,smell:.6}, n:31},
+  {name:'商店街の中ほど', di:4, dj:3, base:{sound:.45,crowd:.55,light:.45,smell:.72}, n:24},
+  {name:'電停のあたり', di:-1, dj:3, base:{sound:.68,crowd:.55,light:.5,smell:.3}, n:18},
+  {name:'川沿いの道', di:6, dj:-3, base:{sound:.18,crowd:.15,light:.25,smell:.2}, n:9},
+  {name:'公園', di:-4, dj:-2, base:{sound:.25,crowd:.3,light:.3,smell:.25}, n:6}
 ];
-const cells = [];
-for (let i = -6; i <= 8; i++) for (let j = -6; j <= 6; j++) {
+const pts = [];
+for (let i = -7; i <= 9; i++) for (let j = -6; j <= 7; j++) {
   let near = null, nd = 99;
   SPOTS.forEach(s => { const d = Math.hypot(s.di - i, s.dj - j); if (d < nd) { nd = d; near = s; } });
-  if (nd > 3.2 || rnd(i * 31 + j * 17) < 0.35) continue;
-  cells.push({ lat: C[0] + i * LAT, lng: C[1] + j * LNG, spot: near, fade: Math.max(0.3, 1 - nd / 4), seed: i * 13 + j * 7 });
+  if (nd > 3 || rnd(i * 31 + j * 17) < 0.4) continue;
+  pts.push({ lat: C[0] + i * LAT, lng: C[1] + j * LNG, spot: near, k: Math.max(.35, 1 - nd / 4), seed: i * 13 + j * 7 });
 }
-function rush(h, day){
-  if (day === 'we') return h < 9 ? .3 : h < 12 ? .7 : h < 18 ? .9 : h < 21 ? .6 : .25;
-  return h < 6 ? .15 : h < 7 ? .5 : h < 9 ? 1 : h < 12 ? .6 : h < 14 ? .8 : h < 17 ? .6 : h < 19 ? .95 : h < 22 ? .55 : .25;
+function rush(h, d){
+  if (d === 'we') return h < 9 ? .25 : h < 12 ? .65 : h < 18 ? .9 : h < 21 ? .6 : .2;
+  return h < 6 ? .1 : h < 7 ? .45 : h < 9 ? 1 : h < 12 ? .55 : h < 14 ? .8 : h < 17 ? .55 : h < 19 ? .95 : h < 22 ? .5 : .2;
 }
-function valueAt(base, m, h, day, seed){
-  let v = base[m] * (m === 'light' ? (h >= 18 || h < 6 ? 1.2 : .8) : m === 'smell' ? (h >= 11 && h <= 13 || h >= 17 && h <= 19 ? 1.25 : .8) : (0.45 + rush(h, day) * 0.7));
-  return Math.max(0, Math.min(1, v + (rnd(seed + h) - .5) * .15));
+function val(base, m, h, d, seed){
+  const f = m === 'light' ? (h >= 18 || h < 6 ? 1.25 : .75) : m === 'smell' ? ((h >= 11 && h <= 13) || (h >= 17 && h <= 19) ? 1.3 : .75) : (.4 + rush(h, d) * .75);
+  return Math.max(0, Math.min(1, base[m] * f + (rnd(seed * 3 + h) - .5) * .12));
 }
+const ptVal = (p, m, h, d) => val(p.spot.base, m, h, d, p.seed) * p.k + (1 - p.k) * .12;
+
+// ===== 状態 =====
+let metric = 'sound', day = [0,6].includes(new Date().getDay()) ? 'we' : 'wd', hour = new Date().getHours(), sel = null, playing = null;
+const dayName = () => day === 'wd' ? '平日' : '土日';
 
 // ===== タブ =====
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + b.dataset.s));
-  closeSheet();
-  if (b.dataset.s === 'map') setTimeout(() => map.invalidateSize(), 50);
+  if (b.dataset.s === 'map') setTimeout(() => map.invalidateSize(), 30);
+  if (b.dataset.s === 'list') drawList();
 }));
 
-// ===== 地図 =====
-let metric = 'sound', day = 'wd', hour = 12, playing = null;
-const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([C[0] + 0.0006, C[1]], 17);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
-const layer = L.layerGroup().addTo(map);
-function drawMap(){
-  layer.clearLayers();
-  cells.forEach(c => {
-    const v = valueAt(c.spot.base, metric, hour, day, c.seed) * c.fade + (1 - c.fade) * 0.15;
-    L.rectangle([[c.lat - LAT/2, c.lng - LNG/2], [c.lat + LAT/2, c.lng + LNG/2]], { stroke: false, fillColor: color(v), fillOpacity: .62 })
-      .on('click', () => openSpot(c.spot)).addTo(layer);
-  });
-  $('nowLabel').textContent = hour + '時ごろ';
-  $('lo').textContent = ENDS[metric][0]; $('hi').textContent = ENDS[metric][1];
-}
-$('bar').style.background = 'linear-gradient(90deg,' + STOPS.map(([t]) => color(t)).join(',') + ')';
-document.querySelectorAll('#metricChips .chip').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('#metricChips .chip').forEach(x => x.classList.toggle('on', x === b)); metric = b.dataset.m; drawMap();
-}));
-document.querySelectorAll('#daySeg button').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('#daySeg button').forEach(x => x.classList.toggle('on', x === b)); day = b.dataset.d; drawMap();
-}));
-$('hour').addEventListener('input', e => { hour = +e.target.value; drawMap(); });
-$('play').addEventListener('click', () => {
-  if (playing) { clearInterval(playing); playing = null; $('play').innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>'; return; }
-  $('play').innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
-  playing = setInterval(() => { hour = (hour + 1) % 24; $('hour').value = hour; drawMap(); }, 600);
+// ===== 地図（落ち着いた色の地図＋なめらかな色の重ね） =====
+const map = L.map('map', { zoomControl: false }).setView([C[0] + 0.0004, C[1] + 0.0004], 17);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/' + (dark ? 'dark_all' : 'light_all') + '/{z}/{x}/{y}{r}.png', { subdomains:'abcd', maxZoom: 20, attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(map);
+
+// 点の間をなめらかにつなぐ（逆距離加重）。データ自体は約50mのマスのまま
+const Field = L.GridLayer.extend({
+  createTile(coords){
+    const tile = document.createElement('canvas'); tile.width = tile.height = 256;
+    const S = 64, small = document.createElement('canvas'); small.width = small.height = S;
+    const sc = small.getContext('2d'), img = sc.createImageData(S, S);
+    const R = 75; // m：これより離れると色を消す
+    const vals = pts.map(p => ptVal(p, metric, hour, day));
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const ll = map.unproject([coords.x * 256 + (x + .5) * 4, coords.y * 256 + (y + .5) * 4], coords.z);
+      let ws = 0, vs = 0, dmin = 1e9;
+      for (let i = 0; i < pts.length; i++) {
+        const dy = (ll.lat - pts[i].lat) * 111000, dx = (ll.lng - pts[i].lng) * 92000;
+        const d = Math.sqrt(dx * dx + dy * dy); if (d > R) continue;
+        dmin = Math.min(dmin, d); const w = 1 / (d * d + 120); ws += w; vs += w * vals[i];
+      }
+      if (!ws) continue;
+      const c = rgb(vs / ws), a = Math.max(0, 1 - dmin / R), o = (y * S + x) * 4;
+      img.data[o] = c[0]; img.data[o+1] = c[1]; img.data[o+2] = c[2]; img.data[o+3] = Math.round(Math.pow(a, .7) * (dark ? 150 : 135));
+    }
+    sc.putImageData(img, 0, 0);
+    const tc = tile.getContext('2d'); tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high'; tc.drawImage(small, 0, 0, 256, 256);
+    return tile;
+  }
 });
-$('locate').addEventListener('click', () => { map.setView(C, 18); toast('見本では横川駅に移動します'); });
-
-// ===== シート =====
-function openSpot(s){
-  const st = ['sound','crowd','light','smell'].map(m => {
-    const v = valueAt(s.base, m, hour, day, 3);
-    const lbl = v < .35 ? ENDS[m][0] : v < .65 ? 'ふつう' : ENDS[m][1];
-    return '<div class="stat"><div class="v">' + lbl + '</div><div class="k">' + NAMES[m] + '</div><div class="sw" style="background:' + color(v) + '"></div></div>';
-  }).join('');
-  const clips = [0,1,2].map(i => '<div class="clip"><button class="pb" onclick="toast(\'見本なので音は出ません\')"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></button><div><div class="t">' + (day === 'wd' ? ['月','水','金'][i] : ['土','日','土'][i]) + '曜 ' + hour + ':' + ['05','20','40'][i] + '</div><div class="s">平均 ' + (-62 + Math.round(valueAt(s.base,'sound',hour,day,i) * 28)) + ' dBFS ・ 15秒</div></div></div>').join('');
-  $('sheetBody').innerHTML = '<h2>' + s.name + '</h2><p class="sub">' + (day === 'wd' ? '平日' : '土日') + 'の' + hour + '時ごろ ・ 12件の記録</p><div class="stats">' + st + '</div><div style="font-size:14px;font-weight:600;margin-bottom:2px">最近の録音</div>' + clips;
-  $('sheet').classList.add('on'); $('backdrop').classList.add('on');
+const field = new Field({ opacity: 1, maxZoom: 20 }).addTo(map);
+// 場所の名前（押すと詳しく）
+const spotLayer = L.layerGroup().addTo(map);
+function drawSpots(){
+  spotLayer.clearLayers();
+  SPOTS.forEach(s => {
+    const ll = [C[0] + s.di * LAT, C[1] + s.dj * LNG];
+    const v = val(s.base, metric, hour, day, 1);
+    const icon = L.divIcon({ className:'', iconSize:null, html:'<div style="transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:4px;background:var(--surface);color:var(--text);border:.5px solid var(--sep);border-radius:5px;padding:2px 6px;font-size:11px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.18)' + (sel === s ? ';outline:2px solid var(--accent)' : '') + '"><span style="width:8px;height:8px;border-radius:2px;background:' + color(v) + '"></span>' + s.name + '<span class="num" style="color:var(--sub)">' + M[metric].fmt(v) + '</span></div>' });
+    L.marker(ll, { icon }).on('click', () => { sel = s; refresh(); map.panTo(ll); }).addTo(spotLayer);
+  });
 }
-function closeSheet(){ $('sheet').classList.remove('on'); $('backdrop').classList.remove('on'); }
-$('backdrop').addEventListener('click', closeSheet);
+
+// ===== 下のパネル =====
+function hoursStrip(fn){
+  let h = '<div class="hours">';
+  for (let i = 0; i < 24; i++){ const v = fn(i); h += '<button data-h="' + i + '" class="' + (i === hour ? 'sel' : '') + '" aria-label="' + i + '時"><i style="height:' + Math.round(12 + v * 88) + '%;background:' + color(v) + '"></i></button>'; }
+  return h + '</div><div class="hlabels"><span>0</span><span>3</span><span>6</span><span>9</span><span>12</span><span>15</span><span>18</span><span>21</span></div>';
+}
+const playIcon = () => playing ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>' : '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
+function areaAvg(m, h){ return pts.reduce((s, p) => s + ptVal(p, m, h, day), 0) / pts.length; }
+
+function drawPanel(){
+  let html;
+  if (!sel) {
+    const v = areaAvg(metric, hour);
+    let qh = 0, qv = 9, bh = 0, bv = -1;
+    for (let i = 6; i < 23; i++){ const a = areaAvg(metric, i); if (a < qv){ qv = a; qh = i; } if (a > bv){ bv = a; bh = i; } }
+    html = '<div class="ph"><div class="t"><b>横川全体の' + M[metric].name + '</b><span>' + dayName() + 'の時間ごとの変化・棒を押すと時間を変えられます</span></div><div class="seg" id="daySeg" style="width:112px"><button data-d="wd" class="' + (day === 'wd' ? 'on' : '') + '">平日</button><button data-d="we" class="' + (day === 'we' ? 'on' : '') + '">土日</button></div></div>'
+      + hoursStrip(i => areaAvg(metric, i))
+      + '<div class="hctl"><button class="play" id="play">' + playIcon() + '</button><div class="legend"><span>' + M[metric].lo + '</span><div class="bar" style="background:linear-gradient(90deg,' + STOPS.map(([t]) => color(t)).join(',') + ')"></div><span>' + M[metric].hi + '</span></div></div>'
+      + '<div class="summary"><div><b class="num">' + M[metric].fmt(v) + '</b><span>' + hour + '時の平均（' + word(metric, v) + '）</span></div><div><b class="num">' + qh + '時</b><span>いちばん' + M[metric].lo + '</span></div><div><b class="num">' + bh + '時</b><span>いちばん' + M[metric].hi + '</span></div></div>'
+      + '<div class="sec">気をつけたい場所（' + hour + '時）</div>'
+      + SPOTS.map(s => [s, val(s.base, metric, hour, day, 1)]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([s, v]) => '<div class="clip" data-spot="' + SPOTS.indexOf(s) + '"><span class="dot" style="background:' + color(v) + '"></span><div class="t">' + s.name + '<small>' + word(metric, v) + '・記録 ' + s.n + ' 件</small></div><span class="num" style="font-size:13px;color:var(--sub)">' + M[metric].fmt(v) + ' ›</span></div>').join('');
+  } else {
+    const s = sel;
+    let qh = 0, qv = 9; for (let i = 6; i < 23; i++){ const a = val(s.base, metric, i, day, 1); if (a < qv){ qv = a; qh = i; } }
+    html = '<div class="ph"><div class="t"><b>' + s.name + '</b><span>' + dayName() + ' ' + hour + '時ごろ・記録 ' + s.n + ' 件' + (s.n < 10 ? '（少なめ）' : '') + '</span></div><button class="x" id="close" aria-label="閉じる">✕</button></div>'
+      + Object.keys(M).map(m => { const v = val(s.base, m, hour, day, 1), avg = [...Array(24)].reduce((a, _, i) => a + val(s.base, m, i, day, 1), 0) / 24;
+          return '<div class="mrow"><span class="k">' + M[m].name + '</span><div class="track"><i style="width:' + Math.round(v * 100) + '%;background:' + color(v) + '"></i><u style="left:' + Math.round(avg * 100) + '%"></u></div><span class="v num">' + M[m].fmt(v) + '</span></div>'; }).join('')
+      + '<div class="group-f" style="margin:2px 14px 0">縦線は1日の平均。' + M[metric].name + 'がいちばん' + M[metric].lo + 'なのは <b>' + qh + '時ごろ</b> です。</div>'
+      + '<div class="sec">' + M[metric].name + 'の時間ごとの変化</div>' + hoursStrip(i => val(s.base, metric, i, day, 1))
+      + '<div class="sec">最近の録音</div>'
+      + [0,1,2].map(i => { const wv = [...Array(16)].map((_, k) => '<i style="height:' + Math.round(20 + rnd(i * 50 + k) * 80) + '%"></i>').join('');
+          return '<div class="clip"><button class="pb" data-toast="見本なので音は出ません"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></button><div class="t">' + (day === 'wd' ? ['12/8（月）','12/10（水）','12/5（金）'] : ['12/6（土）','12/7（日）','11/29（土）'])[i] + ' ' + hour + ':' + ['05','22','48'][i] + '<small class="num">平均 ' + (-64 + Math.round(val(s.base,'sound',hour,day,i) * 30)) + ' dBFS・人 ' + word('crowd', val(s.base,'crowd',hour,day,i)) + '</small></div><div class="wave">' + wv + '</div></div>'; }).join('');
+  }
+  $('panelBody').innerHTML = html;
+  $('panelBody').querySelectorAll('.hours button').forEach(b => b.addEventListener('click', () => { hour = +b.dataset.h; refresh(); }));
+  $('panelBody').querySelectorAll('#daySeg button').forEach(b => b.addEventListener('click', () => { day = b.dataset.d; refresh(); }));
+  $('panelBody').querySelectorAll('[data-spot]').forEach(b => b.addEventListener('click', () => { sel = SPOTS[+b.dataset.spot]; map.panTo([C[0] + sel.di * LAT, C[1] + sel.dj * LNG]); refresh(); }));
+  $('panelBody').querySelectorAll('[data-toast]').forEach(b => b.addEventListener('click', () => toast(b.dataset.toast)));
+  if ($('close')) $('close').addEventListener('click', () => { sel = null; refresh(); });
+  if ($('play')) $('play').addEventListener('click', togglePlay);
+  $('locate').style.bottom = ($('panel').offsetHeight + 12) + 'px';
+}
+function togglePlay(){
+  if (playing){ clearInterval(playing); playing = null; drawPanel(); return; }
+  playing = setInterval(() => { hour = (hour + 1) % 24; refresh(); }, 700); drawPanel();
+}
+function refresh(){
+  field.redraw(); drawSpots(); drawPanel();
+  $('ctxWhen').textContent = dayName() + ' ' + hour + '時';
+  $('ctxN').textContent = SPOTS.reduce((a, s) => a + s.n, 0);
+  $('ctxCells').textContent = pts.length;
+}
+document.querySelectorAll('#metricSeg button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#metricSeg button').forEach(x => x.classList.toggle('on', x === b)); metric = b.dataset.m; refresh();
+}));
+$('locate').addEventListener('click', () => { map.setView(C, 18); toast('見本では横川駅に移動します'); });
+map.on('click', () => { if (sel){ sel = null; refresh(); } });
 
 // ===== 記録 =====
-let recTimer = null;
+let timer = null, rec = {};
+setInterval(() => { const d = new Date(); $('recNow').textContent = (d.getMonth() + 1) + '/' + d.getDate() + '（' + '日月火水木金土'[d.getDay()] + '） ' + d.toTimeString().slice(0, 5); }, 1000);
 $('recbtn').addEventListener('click', () => {
-  if (recTimer) return;
-  $('after').hidden = true;
-  $('recbtn').classList.add('rec');
-  const total = 5, t0 = Date.now();
-  $('hint').textContent = '録音中…（見本なので5秒で終わります）';
-  recTimer = setInterval(() => {
-    const el = (Date.now() - t0) / 1000;
-    $('ring').style.setProperty('--p', Math.min(100, el / total * 100) + '%');
-    $('recLbl').innerHTML = '<span class="db">' + (-60 + Math.round(Math.random() * 18)) + '</span>dBFS';
-    if (el >= total) {
-      clearInterval(recTimer); recTimer = null;
-      $('recbtn').classList.remove('rec'); $('recLbl').textContent = 'もう一度録る'; $('hint').textContent = '';
-      $('rAvg').textContent = -55 + Math.round(Math.random() * 8); $('rMax').textContent = -40 + Math.round(Math.random() * 6);
-      $('after').hidden = false; $('after').scrollIntoView({ behavior: 'smooth' });
+  if (timer) return;
+  const total = 15, t0 = Date.now(); let sum = 0, n = 0, mx = -99;
+  $('recbtn').classList.add('rec'); $('recLbl').textContent = '録音中…'; $('send').disabled = true;
+  timer = setInterval(() => {
+    const el = (Date.now() - t0) / 1000 * 3; // 見本なので3倍速
+    const db = -58 + Math.sin(el * 1.7) * 6 + (Math.random() - .5) * 8;
+    sum += Math.pow(10, db / 10); n++; mx = Math.max(mx, db);
+    $('live').textContent = db.toFixed(1);
+    const t = (db + 80) / 60; $('lvl').style.width = Math.round(t * 100) + '%'; $('lvl').style.background = color((db + 72) / 40);
+    $('rAvg').textContent = (10 * Math.log10(sum / n)).toFixed(1); $('rMax').textContent = mx.toFixed(1); $('rT').textContent = Math.max(0, total - el).toFixed(1);
+    if (el >= total){
+      clearInterval(timer); timer = null;
+      $('recbtn').classList.remove('rec'); $('recLbl').textContent = '録り直す'; $('live').textContent = $('rAvg').textContent;
+      $('send').disabled = false; $('sendNote').textContent = '選んでいない項目は空のまま送られます';
     }
   }, 100);
 });
-document.querySelectorAll('.opts').forEach(g => g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)))));
-$('send').addEventListener('click', () => { toast('見本なので送信はされません'); resetRec(); });
-$('redo').addEventListener('click', resetRec);
-function resetRec(){ $('after').hidden = true; $('ring').style.setProperty('--p', '0%'); $('recLbl').textContent = '押して録音'; $('hint').textContent = '人の会話が入らない場所で録ってください'; document.querySelectorAll('.opts button').forEach(x => x.classList.remove('on')); window.scrollTo(0, 0); }
+document.querySelectorAll('#feel .seg').forEach(g => g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b && !x.classList.contains('on'))))));
+$('send').addEventListener('click', () => toast('見本なので送信はされません'));
 
-// ===== 一覧 =====
+// ===== 場所の一覧 =====
 let lm = 'sound';
-function drawList(){
-  const nowH = new Date().getHours(), d = [0,6].includes(new Date().getDay()) ? 'we' : 'wd';
-  $('places').innerHTML = SPOTS.map((s, i) => {
-    const v = valueAt(s.base, lm, nowH, d, 1);
-    const lbl = v < .35 ? ENDS[lm][0] : v < .65 ? 'ふつう' : ENDS[lm][1];
-    const bars = [7,12,17,21].map(h => '<i style="background:' + color(valueAt(s.base, lm, h, d, 2)) + '"></i>').join('');
-    return '<button class="place" data-i="' + i + '"><div class="badge" style="background:' + color(v) + '">' + lbl.slice(0,3) + '</div><div style="flex:1"><div class="nm">' + s.name + '</div><div class="meta">いまは' + lbl + ' ・ ' + (8 + i * 3) + '件の記録</div><div class="mini">' + bars + '</div><div class="mini-l"><span>朝</span><span>昼</span><span>夕</span><span>夜</span></div></div><span class="chev">›</span></button>';
-  }).join('');
-  document.querySelectorAll('.place').forEach(b => b.addEventListener('click', () => openSpot(SPOTS[+b.dataset.i])));
+function spark(s, m){
+  let p = ''; for (let i = 0; i < 24; i++){ const v = val(s.base, m, i, day, 1); p += '<rect x="' + i * 3 + '" y="' + (18 - v * 16) + '" width="2" height="' + (v * 16 + 2) + '" rx="1" fill="' + color(v) + '"' + (i === hour ? ' stroke="currentColor" stroke-width=".8"' : '') + '/>'; }
+  return '<svg width="72" height="20" viewBox="0 0 72 20" style="flex:none;color:var(--text)">' + p + '</svg>';
 }
-document.querySelectorAll('#listMetric button').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('#listMetric button').forEach(x => x.classList.toggle('on', x === b)); lm = b.dataset.m; drawList();
-}));
+function drawList(){
+  $('listCtx').textContent = 'いま（' + dayName() + ' ' + hour + '時）の様子';
+  const rows = SPOTS.map(s => [s, val(s.base, lm, hour, day, 1)]);
+  const groups = [['いま' + M[lm].hi + 'な場所', rows.filter(r => r[1] >= .5).sort((a, b) => b[1] - a[1])], ['いま' + M[lm].lo + 'な場所', rows.filter(r => r[1] < .5).sort((a, b) => a[1] - b[1])]];
+  $('listBody').innerHTML = groups.filter(g => g[1].length).map(([h, rs]) => '<div class="group-h">' + h + '</div><div class="group">' + rs.map(([s, v]) => '<button class="row" style="width:100%;text-align:left;opacity:' + (s.n < 10 ? .6 : 1) + '" data-i="' + SPOTS.indexOf(s) + '"><span class="dot" style="background:' + color(v) + '"></span><span class="lbl">' + s.name + '<small>' + word(lm, v) + '・記録 ' + s.n + ' 件</small></span>' + spark(s, lm) + '<span class="val num" style="width:60px"><b>' + M[lm].fmt(v) + '</b></span></button>').join('') + '</div>').join('');
+  $('listBody').querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { sel = SPOTS[+b.dataset.i]; metric = lm; document.querySelectorAll('#metricSeg button').forEach(x => x.classList.toggle('on', x.dataset.m === lm)); document.querySelector('nav button[data-s=map]').click(); map.setView([C[0] + sel.di * LAT, C[1] + sel.dj * LNG], 18); refresh(); }));
+}
+document.querySelectorAll('#listSeg button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#listSeg button').forEach(x => x.classList.toggle('on', x === b)); lm = b.dataset.m; drawList(); }));
 
-hour = new Date().getHours(); $('hour').value = hour;
-day = [0,6].includes(new Date().getDay()) ? 'we' : 'wd';
-document.querySelectorAll('#daySeg button').forEach(x => x.classList.toggle('on', x.dataset.d === day));
-drawMap(); drawList();
+refresh();
 </script>
 </body>
 </html>
