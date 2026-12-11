@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>横川 感覚マップ</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f7f6f2;--card:rgba(255,255,255,.94);--text:#22252a;--sub:#5d636b;--line:#e2e0d8;--accent:#2f6f6a;--soft:#e6f0ee}
+@media (prefers-color-scheme: dark){:root{--bg:#16181b;--card:rgba(31,34,38,.94);--text:#eceae4;--sub:#a3a8ae;--line:#33373c;--accent:#7cc4bb;--soft:#20302e}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP",sans-serif}
+#map{position:fixed;inset:0}
+.panel{position:fixed;left:8px;right:8px;z-index:1000;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);max-width:560px;margin:0 auto}
+#top{top:calc(8px + env(safe-area-inset-top))}
+#bottom{bottom:calc(16px + env(safe-area-inset-bottom))}
+.tabs{display:flex;gap:6px}
+.tabs button{flex:1;font:inherit;font-size:15px;border:none;border-radius:10px;padding:8px 4px;background:var(--soft);color:var(--text)}
+.tabs button.on{background:var(--accent);color:#fff}
+.row{display:flex;gap:6px;margin-top:8px}
+select{flex:1;font:inherit;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}
+.legend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
+.bar{flex:1;height:10px;border-radius:99px}
+.note{font-size:12px;color:var(--sub);margin-top:6px;display:flex;justify-content:space-between;gap:8px}
+.note a{color:var(--accent)}
+#locate{position:fixed;right:12px;bottom:calc(110px + env(safe-area-inset-bottom));z-index:1000;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--accent);font-size:20px}
+.pop{font-family:"Hiragino Sans","Noto Sans JP",sans-serif;font-size:13px;line-height:1.5;max-height:260px;overflow:auto}
+.pop audio{width:220px;height:32px;margin:4px 0}
+.pop .it{border-top:1px solid #ddd;padding-top:6px;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="panel" id="top">
+  <div class="tabs" id="metric">
+    <button data-m="sound" class="on">音</button>
+    <button data-m="crowd">人</button>
+    <button data-m="light">光</button>
+    <button data-m="smell">匂い</button>
+  </div>
+  <div class="row">
+    <select id="day">
+      <option value="all">すべての曜日</option>
+      <option value="wd">平日</option>
+      <option value="we">土日</option>
+      <option value="1">月</option><option value="2">火</option><option value="3">水</option><option value="4">木</option><option value="5">金</option><option value="6">土</option><option value="0">日</option>
+    </select>
+    <select id="time">
+      <option value="all">すべての時間</option>
+      <option value="0">朝（5〜10時）</option>
+      <option value="1">昼（10〜16時）</option>
+      <option value="2">夕（16〜19時）</option>
+      <option value="3">夜（19〜5時）</option>
+    </select>
+  </div>
+</div>
+
+<button id="locate" aria-label="現在地">◎</button>
+
+<div class="panel" id="bottom">
+  <div class="legend"><span id="lo">静か</span><div class="bar" id="bar"></div><span id="hi">にぎやか</span></div>
+  <div class="note"><span id="count">読み込み中…</span><span><a href="./">投稿する</a> ・ <a href="view.html">表で見る</a></span></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="config.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const $ = id => document.getElementById(id);
+const cfg = window.SENSORY_CONFIG || {};
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+const WD = ['日','月','火','水','木','金','土'];
+const BANDS = [[5,10],[10,16],[16,19],[19,29]];
+const LAT_STEP = 0.00045, LNG_STEP = 0.00055;
+const L3 = {crowd:['少ない','ふつう','多い'], light:['暗め','ふつう','まぶしい'], smell:['弱い','ふつう','強い'], feel:['静か','ふつう','うるさい']};
+const ENDS = {sound:['静か','にぎやか'], crowd:['少ない','多い'], light:['暗め','まぶしい'], smell:['弱い','強い']};
+// 音の色の幅（dBFS）。データが集まったら調整する
+const SOUND_MIN = -70, SOUND_MAX = -35;
+// 色：青緑→黄→橙→赤（天気アプリの雨雲レーダー風）
+const STOPS = [[0,[64,170,160]],[0.35,[150,200,90]],[0.6,[245,205,70]],[0.8,[240,140,60]],[1,[215,70,60]]];
+let rows = [], metric = 'sound', layer, me;
+
+function esc(t){ return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function color(t){
+  t = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < STOPS.length; i++) {
+    const [a, ca] = STOPS[i-1], [b, cb] = STOPS[i];
+    if (t <= b) { const k = (t - a) / (b - a); return 'rgb(' + ca.map((v, j) => Math.round(v + (cb[j] - v) * k)).join(',') + ')'; }
+  }
+}
+function band(h){ const hh = h < 5 ? h + 24 : h; return BANDS.findIndex(([a, b]) => hh >= a && hh < b); }
+
+const map = L.map('map', { zoomControl: false }).setView([34.4108, 132.4500], 17);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+layer = L.layerGroup().addTo(map);
+
+function filtered(){
+  const day = $('day').value, time = $('time').value;
+  return rows.filter(r => {
+    if (r.cell_lat == null) return false;
+    if (day === 'wd' && (r.weekday === 0 || r.weekday === 6)) return false;
+    if (day === 'we' && !(r.weekday === 0 || r.weekday === 6)) return false;
+    if (/^\d$/.test(day) && r.weekday !== +day) return false;
+    if (time !== 'all' && band(r.hour) !== +time) return false;
+    return true;
+  });
+}
+
+function score(list){
+  if (metric === 'sound') {
+    const p = list.reduce((s, r) => s + Math.pow(10, r.avg_dbfs / 10), 0) / list.length;
+    const db = 10 * Math.log10(p);
+    return { t: (db - SOUND_MIN) / (SOUND_MAX - SOUND_MIN), label: '平均 ' + db.toFixed(1) + ' dBFS' };
+  }
+  const v = list.map(r => r[metric]).filter(x => x);
+  if (!v.length) return null;
+  const m = v.reduce((a, b) => a + b, 0) / v.length;
+  return { t: (m - 1) / 2, label: '平均 ' + m.toFixed(1) + '（' + L3[metric][Math.round(m) - 1] + '）' };
+}
+
+function render(){
+  layer.clearLayers();
+  const list = filtered(), groups = {};
+  list.forEach(r => (groups[r.cell_lat + ',' + r.cell_lng] ||= []).push(r));
+  let shown = 0;
+  Object.entries(groups).forEach(([k, g]) => {
+    const s = score(g); if (!s) return;
+    shown++;
+    const [lat, lng] = k.split(',').map(Number);
+    const c = color(s.t);
+    const rect = L.rectangle([[lat - LAT_STEP / 2, lng - LNG_STEP / 2], [lat + LAT_STEP / 2, lng + LNG_STEP / 2]], { stroke: false, fillColor: c, fillOpacity: Math.min(0.75, 0.4 + g.length * 0.07) });
+    rect.bindPopup(() => popup(g, s), { maxWidth: 260 });
+    rect.addTo(layer);
+  });
+  const withPos = rows.filter(r => r.cell_lat != null).length;
+  $('count').textContent = shown ? list.length + '件の投稿を表示中' : (withPos ? 'この条件の投稿はまだありません' : '位置つきの投稿はまだありません');
+  $('lo').textContent = ENDS[metric][0]; $('hi').textContent = ENDS[metric][1];
+}
+
+function popup(g, s){
+  const items = g.slice(0, 10).map(r => {
+    const d = new Date(r.recorded_at);
+    const vals = ['crowd','light','smell'].filter(k => r[k]).map(k => ({crowd:'人',light:'光',smell:'匂い'})[k] + '：' + L3[k][r[k]-1]).join('・');
+    const audio = r.audio_path ? '<audio controls preload="none" src="' + esc(sb.storage.from('recordings').getPublicUrl(r.audio_path).data.publicUrl) + '"></audio>' : '';
+    return '<div class="it">' + esc(d.toLocaleString('ja-JP', {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'})) + '（' + WD[r.weekday] + '）' + (r.place ? ' ' + esc(r.place) : '') + '<br>音 ' + r.avg_dbfs + ' dBFS' + (vals ? '・' + vals : '') + audio + '</div>';
+  }).join('');
+  return '<div class="pop"><b>' + g.length + '件</b>　' + esc(s.label) + items + '</div>';
+}
+
+async function init(){
+  const { data, error } = await sb.from('submissions').select('*').eq('status', 'approved').order('recorded_at', { ascending: false }).limit(5000);
+  if (error) { $('count').textContent = '読み込めませんでした：' + error.message; return; }
+  rows = data;
+  const pts = rows.filter(r => r.cell_lat != null);
+  if (pts.length) map.fitBounds(pts.map(r => [r.cell_lat, r.cell_lng]), { maxZoom: 18, padding: [60, 60] });
+  render();
+}
+
+$('bar').style.background = 'linear-gradient(90deg,' + STOPS.map(([t]) => color(t)).join(',') + ')';
+document.querySelectorAll('#metric button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#metric button').forEach(x => x.classList.remove('on')); b.classList.add('on'); metric = b.dataset.m; render();
+}));
+$('day').addEventListener('change', render);
+$('time').addEventListener('change', render);
+$('locate').addEventListener('click', () => {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    if (me) me.setLatLng(ll); else me = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#2f7de1', fillOpacity: 1 }).addTo(map);
+    map.setView(ll, 18);
+  }, e => alert('現在地を取れませんでした：' + e.message));
+});
+init();
+</script>
+</body>
+</html>
