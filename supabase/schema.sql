@@ -23,6 +23,9 @@ create table if not exists public.submissions (
 
 alter table public.submissions enable row level security;
 
+-- 新しいプロジェクトでは自動で権限が付かないことがあるので明示する
+grant insert, select on public.submissions to anon, authenticated;
+
 -- 誰でも投稿できる。ただし必ず「承認待ち」で入る
 drop policy if exists "anyone can submit" on public.submissions;
 create policy "anyone can submit" on public.submissions
