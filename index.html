@@ -83,7 +83,7 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--soft);padding:10px;bord
 <p class="small">「送信する」を押したときだけ、結果と録音が保存されます。承認されるまでページには出ません。人の会話が入らない場所で録ってください。</p>
 </main>
 
-<script src="config.js"></script>
+<script src="config.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -187,7 +187,8 @@ $('send').addEventListener('click', async () => {
   if (!lastResult) { msg.textContent = '先に録音してください。'; return; }
   if (sent) { msg.textContent = 'この録音は送信済みです。'; return; }
   const cfg = window.SENSORY_CONFIG || {};
-  if (!window.supabase || !cfg.supabaseUrl || cfg.supabaseUrl.startsWith('ここに')) { msg.textContent = 'まだ保存先が設定されていません（config.js）。'; return; }
+  if (!cfg.supabaseUrl || cfg.supabaseUrl.startsWith('ここに')) { msg.textContent = 'まだ保存先が設定されていません（config.js が古いまま読み込まれている可能性があります。ページを再読み込みしてください）。'; return; }
+  if (!window.supabase) { msg.textContent = '送信用の部品が読み込めませんでした。通信状態を確認して、ページを再読み込みしてください。'; return; }
   $('send').disabled = true; msg.textContent = '送信中…';
   try {
     const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
