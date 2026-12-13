@@ -1,0 +1,41 @@
+{
+  "_説明": "イベントの一覧。手で足していく。date は YYYY-MM-DD。来場者数などは出どころがあるものだけ書き、ないものは null にする。checked は最後に確かめた日。",
+  "events": [
+    {
+      "id": "yokogawa-kawa-natsufes-2026",
+      "area": "yokogawa",
+      "name": "よこがわ・川・夏フェス 2026",
+      "start": "2026-08-08",
+      "end": "2026-08-08",
+      "repeat": "来年もあるか、日程はまだ確かめていません",
+      "place": "横川胡子神社〜楠木大雁木の一帯",
+      "hours": null,
+      "what": "ステージ、屋台、マルシェ、ワークショップ、SUP体験や川の遊覧船など",
+      "crowd": null,
+      "senses": ["ステージの音", "屋台のにおい", "人混み"],
+      "notes": "小雨は決行、荒天のときは翌日（8月9日）に延期と案内されていました。",
+      "sources": [
+        { "title": "ウォーカープラス（夏祭り情報）", "url": "https://summer.walkerplus.com/odekake/detail_e/ar0834e605579/" }
+      ],
+      "checked": "2026-12-13"
+    },
+    {
+      "id": "yokogei-2024",
+      "area": "yokogawa",
+      "name": "横川まちの芸術祭（よこげい）2024",
+      "start": "2024-09-15",
+      "end": "2024-09-29",
+      "repeat": "2024年の回。次の開催はまだ確かめていません",
+      "place": "横川駅のまわり（AIR Hiroshima、横川商店街、フレスタモール カジル横川など）",
+      "hours": "会場によって違う",
+      "what": "展示、ワークショップ、鑑賞プログラム",
+      "crowd": null,
+      "senses": [],
+      "notes": "9月17日は休みと案内されていました。",
+      "sources": [
+        { "title": "Dive! Hiroshima（広島県の観光サイト）", "url": "https://dive-hiroshima.com/events/events-77763/" }
+      ],
+      "checked": "2026-12-13"
+    }
+  ]
+}

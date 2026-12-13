@@ -1,0 +1,35 @@
+// 横川 感覚マップ：ホーム画面から開いたときの読み込みを速くし、電波が弱くても画面だけは出す
+// データ（Supabase）と道路の形（Overpass）はキャッシュしない。中身を変えたら VERSION を上げる
+const VERSION = 'ysm-v2';
+const SHELL = ['./app.html', './sensory-core.js', './config.js', './manifest.webmanifest', './about.html', './events.json', './icons/icon-192.png', './icons/icon-512.png'];
+const CDN = ['cdn.jsdelivr.net', 'basemaps.cartocdn.com'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== VERSION + '-cdn').map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === location.origin) {
+    // 自分のページ：まず新しいものを取りに行き、だめならキャッシュ
+    e.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res; })
+      .catch(() => caches.match(req, { ignoreSearch: true })));
+    return;
+  }
+  if (CDN.some(h => url.hostname.endsWith(h))) {
+    // 部品と地図の絵：キャッシュを先に見せ、裏で新しくする（地図の絵は数を絞る）
+    e.respondWith(caches.open(VERSION + '-cdn').then(async c => {
+      const hit = await c.match(req);
+      const net = fetch(req).then(res => { if (res.ok || res.type === 'opaque') { c.put(req, res.clone()); trim(c, 400); } return res; }).catch(() => hit);
+      return hit || net;
+    }));
+  }
+});
+async function trim(cache, max) {
+  const keys = await cache.keys();
+  if (keys.length > max) for (const k of keys.slice(0, keys.length - max)) await cache.delete(k);
+}

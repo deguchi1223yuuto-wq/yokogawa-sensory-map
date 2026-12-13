@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>使い方とこの企画について｜横川 感覚マップ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#f2f2f0;--surface:#fff;--fill:#ececea;--text:#1c1f23;--sub:#6b7178;--faint:#9aa0a6;--sep:rgba(60,60,67,.14);--accent:#2f6f6a;--accent-soft:rgba(47,111,106,.12);--r:8px}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1012;--surface:#1c1d20;--fill:#2a2b2f;--text:#ecebe6;--sub:#9fa4aa;--faint:#6d7278;--sep:rgba(235,235,245,.12);--accent:#7cc4bb;--accent-soft:rgba(124,196,187,.16)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.7 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 0 48px}
+a{color:var(--accent)}
+.back{display:inline-block;margin:0 16px 8px;font-size:14px;text-decoration:none}
+h1{font-size:28px;margin:0 16px 4px;line-height:1.3}
+.lead{margin:0 16px;color:var(--sub);font-size:14px}
+h2{font-size:12px;color:var(--sub);font-weight:600;margin:24px 16px 6px;letter-spacing:.02em}
+.card{background:var(--surface);border-radius:var(--r);margin:0 12px;padding:12px 14px}
+.card p{margin:0 0 8px}.card p:last-child{margin:0}
+.item{display:flex;gap:12px;padding:10px 14px;position:relative}
+.item + .item::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:.5px solid var(--sep)}
+.item .ic{width:30px;height:30px;border-radius:7px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+.item .ic svg{width:18px;height:18px}
+.item b{display:block}
+.item span{color:var(--sub);font-size:14px}
+.list{background:var(--surface);border-radius:var(--r);margin:0 12px;overflow:hidden}
+.scale{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:6px 0 2px}
+.scale i{flex:1}
+.scaleL{display:flex;justify-content:space-between;font-size:12px;color:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:7px 0;border-top:.5px solid var(--sep);vertical-align:top}
+tr:first-child td{border-top:none}
+td:first-child{color:var(--sub);width:42%;padding-right:10px}
+.note{font-size:12px;color:var(--faint);margin:6px 16px 0}
+.cta{display:block;margin:16px 12px 0;padding:13px;border-radius:var(--r);background:var(--accent);color:#fff;text-align:center;font-weight:600;text-decoration:none}
+.step{counter-increment:s}
+ol{margin:0;padding-left:1.3em}
+ol li{margin:0 0 4px}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="app.html">‹ 地図に戻る</a>
+<h1>横川 感覚マップ</h1>
+<p class="lead">横川（広島市西区）と向洋（府中町・広島市南区）の音・人混み・まぶしさ・においを、時間と場所で見られるようにする地図です。</p>
+
+<h2>何のための地図？</h2>
+<div class="card">
+  <p>大きな音や人混み、強い光やにおいがつらい人にとって、出かける前に「いつ・どこが・どのくらいか」がわかると、時間や道を選べます。</p>
+  <p>天気アプリで雨雲を見てから出かけるように、横川の感覚の「天気」を見てから動けるようにするのが目標です。記録はみんなで少しずつ集めます。</p>
+</div>
+
+<h2>画面の使い方</h2>
+<div class="list">
+  <div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></span><div><b>地図</b><span>上で「横川・向洋」と「音・人混み・まぶしさ・におい」を切り替えます。下のつまみを動かすと時間が変わり、▶を押すと時間が流れます。つまみの下の色は、その地域の24時間の移り変わりです。「詳しく」を押すと、朝・昼・夕方・夜ごとの様子と、にぎやかな場所・静かな場所が出ます。色のついた場所を押すと、その場所の様子と最近の録音が出ます。右の「道路」ボタンで、道そのものに色を付ける表示に変わります。</span></div></div>
+  <div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></span><div><b>記録</b><span>位置を取り、15秒録音して、そのとき感じたことを選んで送ります。送った記録は、確認する人が承認すると地図に出ます。</span></div></div>
+  <div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><div><b>イベント</b><span>人が集まりやすい行事を、公開されている案内から集めて載せます。記録がある日は、その日といつもの同じ曜日・時間とを比べて「当日はどうだったか」を出します。来場者数は出どころがあるときだけ載せます。</span></div></div>
+  <div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></span><div><b>その他</b><span>本物のデータとデモ（作り物）の切り替え、地図の塗り方、端末ごとの音の補正などがあります。</span></div></div>
+</div>
+
+<h2>色の見方</h2>
+<div class="card">
+  <div class="scale"><i style="background:rgb(58,160,150)"></i><i style="background:rgb(140,196,92)"></i><i style="background:rgb(240,200,70)"></i><i style="background:rgb(236,136,58)"></i><i style="background:rgb(206,64,58)"></i></div>
+  <div class="scaleL"><span>静か・少ない・弱い</span><span>にぎやか・多い・強い</span></div>
+  <p style="margin-top:10px">色が薄いところは記録が少ないところです。その時間の記録がないときは、前後1〜2時間の記録から推しはかり、「近い時間から推定」と表示します。</p>
+</div>
+
+<h2>記録するときのお願い</h2>
+<div class="card">
+  <ol>
+    <li>人の会話がはっきり入らない場所と向きで録ってください。</li>
+    <li>録音中はスマホを手に持ったまま、口元から離してください。</li>
+    <li>ポケットやかばんの中では録らないでください（音が小さく出ます）。</li>
+    <li>危ない場所や、立ち止まると迷惑になる場所では録らないでください。</li>
+  </ol>
+</div>
+
+<h2>保存されるもの</h2>
+<div class="card">
+  <table>
+    <tr><td>位置</td><td>約50m四方のマスの中心だけ。端末から細かい位置が届いても、保存する前に丸めます。</td></tr>
+    <tr><td>音</td><td>15秒の録音と、その平均・最大の大きさ。録音は承認する人が聞いて確かめます。</td></tr>
+    <tr><td>感じたこと</td><td>人の多さ、まぶしさ、においの強さ、音のつらさ、選んだ気づき（車、食べ物など）。</td></tr>
+    <tr><td>日時と端末</td><td>録った曜日と時刻、端末の種類（音の大きさの違いを揃えるため）。</td></tr>
+    <tr><td>保存しないもの</td><td>名前、メールアドレス、細かい位置。ログインなしで送れます。</td></tr>
+  </table>
+  <p style="margin-top:8px;font-size:13px;color:var(--sub)">承認された記録と録音は、この地図を開いた人が見たり聞いたりできます。</p>
+</div>
+
+<h2>音の数字について</h2>
+<div class="card">
+  <p>地図の音は「dBFS」という、スマホのマイクがそのまま出す値です。0に近いほど大きく、-70くらいはかなり静か、-40くらいはかなりにぎやかです。</p>
+  <p>機種によって同じ音でも数字が少し違います。騒音計や基準の端末と比べた差を「その他」の補正値に入れると、記録画面で推定のdBも見られます。</p>
+</div>
+
+<h2>ホーム画面に置く</h2>
+<div class="card">
+  <p><b>iPhone：</b>Safariでこのページを開き、下の共有ボタン（四角から上向きの矢印）を押して「ホーム画面に追加」を選びます。</p>
+  <p><b>Android：</b>Chromeで開き、右上の︙から「ホーム画面に追加」または「アプリをインストール」を選びます。</p>
+</div>
+
+<h2>これから</h2>
+<div class="card">
+  <ol>
+    <li>横川駅のまわりで記録を集める</li>
+    <li>音の色の境目を、集まった記録から決め直す</li>
+    <li>機種ごとの音の差をそろえる方法を決める</li>
+    <li>「静かな道」を選んで歩けるように、道案内に色を使う</li>
+  </ol>
+</div>
+
+<a class="cta" href="app.html">地図を開く</a>
+<p class="note" style="text-align:center;margin-top:12px">地図 © OpenStreetMap 協力者（読めないときは © CARTO）　道路の形 © OpenStreetMap 協力者（ODbL）</p>
+</main>
+</body>
+</html>
