@@ -1,5 +1,5 @@
 {
-  "_説明": "イベントの一覧。手で足していく。date は YYYY-MM-DD。来場者数などは出どころがあるものだけ書き、ないものは null にする。checked は最後に確かめた日。",
+  "_説明": "イベントの一覧。手で足していく。start/end は YYYY-MM-DD、span は目安の時間 [始, 終]（時）。lat/lng/radius は会場のおおよその位置と広さ（m）。effect は地図の予測に使う目安の強さ（0〜1、来場者数が公表されていないので仮の値）。来場者数などは出どころがあるものだけ crowd に書く。checked は最後に確かめた日。",
   "events": [
     {
       "id": "yokogawa-kawa-natsufes-2026",
@@ -12,12 +12,33 @@
       "hours": null,
       "what": "ステージ、屋台、マルシェ、ワークショップ、SUP体験や川の遊覧船など",
       "crowd": null,
-      "senses": ["ステージの音", "屋台のにおい", "人混み"],
+      "senses": [
+        "ステージの音",
+        "屋台のにおい",
+        "人混み"
+      ],
       "notes": "小雨は決行、荒天のときは翌日（8月9日）に延期と案内されていました。",
       "sources": [
-        { "title": "ウォーカープラス（夏祭り情報）", "url": "https://summer.walkerplus.com/odekake/detail_e/ar0834e605579/" }
+        {
+          "title": "ウォーカープラス（夏祭り情報）",
+          "url": "https://summer.walkerplus.com/odekake/detail_e/ar0834e605579/"
+        }
       ],
-      "checked": "2026-12-13"
+      "checked": "2026-12-13",
+      "short": "夏フェス",
+      "span": [
+        11,
+        21
+      ],
+      "lat": 34.4135,
+      "lng": 132.4558,
+      "radius": 350,
+      "loc_note": "会場の位置はおおよそ（横川駅の北東の川沿い）",
+      "effect": {
+        "sound": 0.85,
+        "crowd": 0.9,
+        "smell": 0.75
+      }
     },
     {
       "id": "yokogei-2024",
@@ -33,9 +54,24 @@
       "senses": [],
       "notes": "9月17日は休みと案内されていました。",
       "sources": [
-        { "title": "Dive! Hiroshima（広島県の観光サイト）", "url": "https://dive-hiroshima.com/events/events-77763/" }
+        {
+          "title": "Dive! Hiroshima（広島県の観光サイト）",
+          "url": "https://dive-hiroshima.com/events/events-77763/"
+        }
       ],
-      "checked": "2026-12-13"
+      "checked": "2026-12-13",
+      "short": "よこげい",
+      "span": [
+        10,
+        18
+      ],
+      "lat": 34.41,
+      "lng": 132.4515,
+      "radius": 350,
+      "loc_note": "会場が駅のまわりに散らばっているので、位置はおおよそ",
+      "effect": {
+        "crowd": 0.55
+      }
     }
   ]
 }

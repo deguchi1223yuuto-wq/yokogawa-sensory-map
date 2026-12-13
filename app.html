@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>感覚マップ（横川・向洋）</title>
-<meta name="description" content="横川と向洋の音・人混み・まぶしさ・においを、時間と場所で見るマップ">
-<meta name="theme-color" content="#f2f2f0" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+<meta name="description" content="横川と向洋の音・人混み・まぶしさ・においを、日にちと時間で見るマップ">
+<meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -17,299 +17,240 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{
-  --bg:#f2f2f0;--surface:#ffffff;--fill:#ececea;--text:#1c1f23;--sub:#6b7178;--faint:#9aa0a6;--sep:rgba(60,60,67,.14);
-  --accent:#2f6f6a;--accent-soft:rgba(47,111,106,.12);--bar:rgba(255,255,255,.92);--warn:#a8691f;--warn-soft:rgba(201,154,58,.18);
-  --r:8px;--r-s:6px;--tab-h:52px;
+  --bg:#f4f4f2;--surface:#ffffff;--fill:#eeeeec;--text:#1c1f23;--sub:#6b7178;--faint:#9aa0a6;--sep:rgba(60,60,67,.14);
+  --accent:#2f6f6a;--accent-soft:rgba(47,111,106,.12);--bar:rgba(255,255,255,.94);--warn:#a8691f;--warn-soft:rgba(201,154,58,.18);
+  --lv0:rgb(52,120,214);--lv1:rgb(238,166,40);--lv2:rgb(222,60,60);--rec:#d6453d;--r:10px;--r-s:7px;
 }
 @media (prefers-color-scheme: dark){:root{
-  --bg:#0f1012;--surface:#1c1d20;--fill:#2a2b2f;--text:#ecebe6;--sub:#9fa4aa;--faint:#6d7278;--sep:rgba(235,235,245,.12);
-  --accent:#7cc4bb;--accent-soft:rgba(124,196,187,.16);--bar:rgba(28,29,32,.92);--warn:#e0b25c;--warn-soft:rgba(224,178,92,.16);
+  --bg:#111214;--surface:#1c1d20;--fill:#2a2b2f;--text:#ecebe6;--sub:#9fa4aa;--faint:#6d7278;--sep:rgba(235,235,245,.12);
+  --accent:#7cc4bb;--accent-soft:rgba(124,196,187,.16);--bar:rgba(28,29,32,.94);--warn:#e0b25c;--warn-soft:rgba(224,178,92,.16);
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overscroll-behavior:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overscroll-behavior:none;overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer;background:none;border:none;padding:0}
-input,select{font:inherit;color:var(--text)}
+input{font:inherit;color:var(--text)}
 a{color:var(--accent)}
 .num{font-variant-numeric:tabular-nums}
-.screen{position:fixed;inset:0;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));display:none;overflow:auto;-webkit-overflow-scrolling:touch}
-.screen.on{display:block}
-#s-map{overflow:hidden}
-
-nav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--bar);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:.5px solid var(--sep);display:flex;z-index:2000}
-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;color:var(--faint)}
-nav button svg{width:23px;height:23px}
-nav button.on{color:var(--accent)}
-
-.seg{display:flex;background:var(--fill);border-radius:var(--r);padding:2px;gap:2px}
-.seg button{flex:1;border-radius:var(--r-s);padding:4px 6px;font-size:13px;color:var(--sub);white-space:nowrap}
+.card{background:var(--bar);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:var(--r);box-shadow:0 1px 8px rgba(0,0,0,.15)}
+.seg{display:flex;background:var(--fill);border-radius:var(--r-s);padding:2px;gap:2px}
+.seg button{flex:1;border-radius:6px;padding:5px 6px;font-size:13px;color:var(--sub);white-space:nowrap}
 .seg button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
 
-.group-h{font-size:12px;color:var(--sub);margin:18px 16px 6px;letter-spacing:.02em}
-.group{background:var(--surface);border-radius:var(--r);margin:0 12px;overflow:hidden}
-.row{display:flex;align-items:center;gap:10px;padding:10px 14px;min-height:44px;position:relative}
-.row + .row::before,.row + .chips::before,.chips + .row::before,.chips + .chips::before{content:"";position:absolute;top:0;left:14px;right:0;border-top:.5px solid var(--sep)}
-.row .lbl{flex:1;min-width:0}
-.row .lbl small{display:block;color:var(--sub);font-size:12px}
-.row .val{color:var(--sub);font-size:14px;text-align:right}
-.row .val b{color:var(--text);font-weight:600}
-.row .seg{width:184px;flex:none}
-.row input[type=text],.row input[type=number]{border:none;background:transparent;text-align:right;width:55%;padding:4px 0;outline:none}
-.row .chev{color:var(--faint)}
-a.row{color:inherit;text-decoration:none}
-.group-f{font-size:12px;color:var(--faint);margin:6px 16px 0}
-.dot{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block}
-.banner{margin:8px 12px 0;background:var(--warn-soft);border-radius:var(--r);padding:10px 12px;font-size:13px;display:flex;gap:10px;align-items:center}
-.banner b{color:var(--warn)}
-.banner button{flex:none;background:var(--surface);border-radius:var(--r-s);padding:5px 10px;font-size:13px;font-weight:600;color:var(--accent)}
-
-/* ===== 地図（画面いっぱい） ===== */
-#map{position:absolute;inset:0;background:var(--fill)}
-.dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.6)}
-.topbar{position:absolute;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:1000;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+/* ===== 地図 ===== */
+#map{position:fixed;inset:0;background:var(--fill)}
+.quiet-tiles{filter:saturate(.55) brightness(1.03)}
+.dark-quiet{filter:saturate(.4) brightness(1.1)}
+.topbar{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:1000;display:flex;flex-direction:column;gap:6px;pointer-events:none}
 .topbar > *{pointer-events:auto}
-.card{background:var(--bar);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:var(--r);box-shadow:0 1px 6px rgba(0,0,0,.14)}
-.tb1{display:flex;align-items:center;gap:8px;padding:4px}
-.tb1 .seg{width:128px;flex:none}
-.tb1 .src{margin-left:auto;margin-right:4px;font-size:11px;padding:2px 7px;border-radius:4px;background:var(--fill);color:var(--sub);white-space:nowrap}
-.tb1 .src.demo{background:var(--warn-soft);color:var(--warn);font-weight:600}
+.tb1{display:flex;align-items:center;gap:6px;padding:4px}
+.tb1 .seg{width:116px;flex:none}
+.datebtn{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;height:32px;border-radius:var(--r-s);background:var(--fill);font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden}
+.datebtn svg{flex:none;color:var(--accent)}
+.datebtn .ev{width:7px;height:7px;border-radius:50%;background:var(--lv2);flex:none}
+.iconbtn{width:32px;height:32px;border-radius:var(--r-s);display:grid;place-items:center;color:var(--sub);flex:none}
 .tb2{padding:4px}
-.mapbtns{position:absolute;right:8px;z-index:1000;display:flex;flex-direction:column;gap:6px}
-.mapbtn{width:38px;height:38px;border-radius:var(--r);background:var(--bar);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 1px 6px rgba(0,0,0,.14);color:var(--accent);display:grid;place-items:center;font-size:11px;font-weight:600}
+.legend{align-self:flex-start;display:flex;gap:10px;padding:4px 10px;font-size:12px;color:var(--sub)}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend i{width:14px;height:8px;border-radius:2px;display:inline-block}
+.srcpill{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--warn-soft);color:var(--warn);font-weight:600;margin-left:2px}
 
-.timebar{position:absolute;left:8px;right:8px;bottom:8px;z-index:1000;padding:8px 10px 6px}
+.mapbtns{position:fixed;left:8px;z-index:1000;display:flex;flex-direction:column;gap:6px}
+.mapbtn{width:40px;height:40px;border-radius:var(--r);color:var(--accent);display:grid;place-items:center;font-size:11px;font-weight:600}
+.fab{position:fixed;right:12px;z-index:1000;width:64px;height:64px;border-radius:50%;background:var(--rec);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:10px;font-weight:600;box-shadow:0 3px 12px rgba(0,0,0,.3)}
+.fab svg{width:24px;height:24px}
+
+.timebar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:1000;padding:8px 10px 6px}
+.say{display:flex;align-items:center;gap:8px;width:100%;text-align:left;font-size:14px;margin-bottom:4px}
+.say .lv{width:12px;height:12px;border-radius:50%;flex:none}
+.say .w{flex:1;min-width:0}
+.say .w b{font-weight:700}
+.say .w small{display:block;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.say .more{color:var(--accent);font-weight:600;font-size:13px;white-space:nowrap}
 .tline{display:flex;align-items:center;gap:8px}
-.tline .seg{width:104px;flex:none}
-.tline .t{font-size:20px;font-weight:700;min-width:56px;text-align:center}
+.tline .t{font-size:17px;font-weight:700;min-width:44px}
+.tline .slider{flex:1}
 .tline .play{width:30px;height:30px;border-radius:var(--r-s);background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
-.tline .now{font-size:12px;color:var(--accent);font-weight:600;padding:4px 6px}
-.say{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:13px;color:var(--sub);width:100%;text-align:left}
-.say b{color:var(--text)}
-.say .more{margin-left:auto;color:var(--accent);font-weight:600;white-space:nowrap}
-.slider{position:relative;height:28px;margin-top:4px}
-.slider .track{position:absolute;left:0;right:0;top:11px;height:6px;border-radius:3px}
+.tline .now{font-size:12px;color:var(--accent);font-weight:600;padding:4px 2px;white-space:nowrap}
+.slider{position:relative;height:30px}
+.slider .track{position:absolute;left:0;right:0;top:12px;height:6px;border-radius:3px}
 .slider input{position:absolute;inset:0;width:100%;margin:0;background:transparent;-webkit-appearance:none;appearance:none}
-.slider input::-webkit-slider-runnable-track{height:28px;background:transparent}
-.slider input::-moz-range-track{height:28px;background:transparent}
-.slider input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:3px;border-radius:50%;background:var(--surface);border:2px solid var(--text);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.slider input::-webkit-slider-runnable-track{height:30px;background:transparent}
+.slider input::-moz-range-track{height:30px;background:transparent}
+.slider input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:4px;border-radius:50%;background:var(--surface);border:2px solid var(--text);box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .slider input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--surface);border:2px solid var(--text)}
-.ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--faint);padding:0 4px}
+.ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--faint);padding:0 2px;margin-left:52px;margin-right:38px}
 
-.sheet{position:absolute;left:0;right:0;bottom:0;z-index:1500;background:var(--surface);border-radius:12px 12px 0 0;box-shadow:0 -2px 14px rgba(0,0,0,.16);max-height:62%;overflow:auto;transform:translateY(105%);transition:transform .22s}
+/* ===== 下から出る画面 ===== */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:1500;background:var(--surface);border-radius:14px 14px 0 0;box-shadow:0 -2px 16px rgba(0,0,0,.18);max-height:72%;overflow:auto;transform:translateY(105%);transition:transform .22s;padding-bottom:env(safe-area-inset-bottom)}
 .sheet.on{transform:none}
-.sheet .grab{display:block;width:100%;padding:6px 0 4px}
-.sheet .grab i{display:block;width:36px;height:4px;border-radius:99px;background:var(--sep);margin:0 auto}
-.ph{display:flex;align-items:center;gap:10px;padding:2px 14px 8px}
+.grab{display:block;width:100%;padding:7px 0 4px}
+.grab i{display:block;width:36px;height:4px;border-radius:99px;background:var(--sep);margin:0 auto}
+.ph{display:flex;align-items:center;gap:10px;padding:2px 16px 10px}
 .ph .t{flex:1;min-width:0}
-.ph .t b{font-size:17px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph .t b{font-size:18px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ph .t span{font-size:12px;color:var(--sub)}
-.ph .x{width:28px;height:28px;border-radius:50%;background:var(--fill);color:var(--sub);display:grid;place-items:center;flex:none}
-.facts{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--sep);border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
-.facts div{background:var(--surface);padding:9px 14px;display:flex;align-items:center;gap:8px}
+.x{width:30px;height:30px;border-radius:50%;background:var(--fill);color:var(--sub);display:grid;place-items:center;flex:none}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 16px}
+.facts div{background:var(--fill);border-radius:var(--r-s);padding:8px 10px;display:flex;align-items:center;gap:8px}
 .facts .k{font-size:12px;color:var(--sub);flex:1}
 .facts b{font-size:15px}
-.facts small{display:block;font-size:11px;color:var(--faint);font-weight:400;text-align:right}
-.sec{font-size:12px;color:var(--sub);padding:12px 14px 6px}
-.bands{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 14px}
-.bands div{border-radius:var(--r-s);padding:6px 8px;background:var(--fill);font-size:12px;color:var(--sub)}
+.sec{font-size:12px;color:var(--sub);padding:14px 16px 6px}
+.bands{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0 16px}
+.bands div{border-radius:var(--r-s);padding:6px 8px;background:var(--fill);font-size:12px;color:var(--sub);border-top:4px solid var(--sep)}
 .bands div b{display:block;font-size:14px;color:var(--text)}
-.bands div i{display:block;height:4px;border-radius:2px;margin-top:5px;background:var(--sep)}
-.bands div.cur{outline:1.5px solid var(--text)}
-.item{display:flex;align-items:center;gap:10px;padding:9px 14px;width:100%;text-align:left}
+.bands div.cur{box-shadow:inset 0 0 0 1.5px var(--text)}
+.item{display:flex;align-items:center;gap:10px;padding:10px 16px;width:100%;text-align:left}
 .item + .item{border-top:.5px solid var(--sep)}
 .item .t{flex:1;font-size:14px;min-width:0}
 .item .t small{display:block;font-size:12px;color:var(--sub)}
-.item .pb{width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
-.item .pb:disabled{opacity:.35}
 .item .r{font-size:13px;color:var(--sub);white-space:nowrap}
-.tagline{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 4px}
-.tagline span{font-size:12px;background:var(--fill);border-radius:5px;padding:2px 7px;color:var(--sub)}
-.tagline span b{color:var(--text);font-weight:600}
-.pad-b{height:14px}
+.note{font-size:12px;color:var(--faint);padding:8px 16px 0}
+.warnline{margin:10px 16px 0;background:var(--warn-soft);border-radius:var(--r-s);padding:8px 10px;font-size:13px}
+.playbtn{margin:12px 16px 0;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:var(--r-s);background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:14px}
+.pad-b{height:16px}
+.btnrow{display:flex;gap:8px;padding:0 16px}
+.btn{flex:1;padding:10px;border-radius:var(--r-s);background:var(--fill);font-weight:600;font-size:14px;color:var(--accent)}
 
-.large{padding:calc(14px + env(safe-area-inset-top)) 16px 4px}
-.large h1{font-size:30px;margin:0;letter-spacing:.01em}
-.large p{margin:2px 0 0;color:var(--sub);font-size:13px}
-.pad{padding:10px 12px 0}
-.pad .seg{max-width:240px}
+/* カレンダー */
+.calhead{display:flex;align-items:center;padding:0 10px 6px}
+.calhead b{flex:1;text-align:center;font-size:17px}
+.calhead button{width:36px;height:32px;border-radius:var(--r-s);color:var(--accent);font-size:18px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;padding:0 10px}
+.cal .wd{font-size:11px;color:var(--faint);text-align:center;padding-bottom:2px}
+.cal .wd:first-child,.cal .sun{color:#d0594f}
+.cal .wd:last-child,.cal .sat{color:#3d7cc9}
+.cal button{position:relative;height:50px;border-radius:var(--r-s);background:var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:5px;font-size:14px}
+.cal button.other{visibility:hidden}
+.cal button.today b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--text);color:var(--surface)}
+.cal button.sel{box-shadow:inset 0 0 0 2px var(--accent)}
+.cal button i{position:absolute;left:6px;right:6px;bottom:5px;height:4px;border-radius:2px}
+.cal button em{font-style:normal;font-size:9px;line-height:1.1;color:var(--text);background:var(--surface);border-radius:3px;padding:0 2px;margin-top:2px;max-width:100%;overflow:hidden;white-space:nowrap}
+.daybox{margin:12px 10px 0;border-radius:var(--r);background:var(--fill);padding:10px 12px}
+.daybox h3{margin:0 0 4px;font-size:15px}
+.daybox .p{font-size:13px;color:var(--sub)}
+.evcard{margin-top:8px;background:var(--surface);border-radius:var(--r-s);padding:10px 12px;font-size:13px}
+.evcard b{font-size:15px;display:block}
+.evcard .m{color:var(--sub);font-size:12px;margin:2px 0 6px}
+.evcard dl{display:grid;grid-template-columns:44px 1fr;gap:3px 8px;margin:0}
+.evcard dt{color:var(--sub)}
+.evcard dd{margin:0}
+.evcard .src{margin-top:6px;font-size:11px;color:var(--faint)}
 
-/* イベント */
-.ev{background:var(--surface);border-radius:var(--r);margin:0 12px 10px;overflow:hidden}
-.ev .eh{padding:12px 14px 6px}
-.ev .eh .when{font-size:12px;color:var(--accent);font-weight:600}
-.ev .eh b{display:block;font-size:16px;margin:1px 0}
-.ev .eh span.pl{font-size:13px;color:var(--sub)}
-.ev .kv{display:grid;grid-template-columns:52px 1fr;gap:4px 10px;padding:4px 14px 8px;font-size:13px;margin:0}
-.ev .kv dt{color:var(--sub)}
-.ev .kv dd{margin:0}
-.ev .cmp{border-top:.5px solid var(--sep);padding:8px 14px;font-size:13px}
-.ev .cmp .h{font-size:12px;color:var(--sub);margin-bottom:4px}
-.cmprow{display:grid;grid-template-columns:64px 1fr 1fr;gap:8px;align-items:center;padding:3px 0}
-.cmprow .k{color:var(--sub);font-size:12px}
-.cmprow span{display:flex;align-items:center;gap:6px}
-.ev .srcs{border-top:.5px solid var(--sep);padding:8px 14px;font-size:12px;color:var(--faint)}
-.pill{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--fill);color:var(--sub);margin-left:6px;vertical-align:1px;font-weight:400}
+/* 設定 */
+.row{display:flex;align-items:center;gap:10px;padding:10px 16px;min-height:46px}
+.row + .row{border-top:.5px solid var(--sep)}
+.row .lbl{flex:1;min-width:0}
+.row .lbl small{display:block;color:var(--sub);font-size:12px}
+.row .seg{width:150px;flex:none}
+.row input{border:none;background:var(--fill);border-radius:6px;text-align:right;width:90px;padding:5px 8px;outline:none}
+a.row{color:inherit;text-decoration:none}
 
-/* 記録 */
-.meter{padding:14px}
-.meter .big{display:flex;align-items:baseline;gap:6px}
-.meter .big b{font-size:40px;font-weight:700;letter-spacing:-.02em}
-.meter .big span{color:var(--sub);font-size:13px}
-.lvl{height:8px;background:var(--fill);border-radius:4px;overflow:hidden;margin:8px 0 4px;position:relative}
+/* ===== 記録（地図の上にかぶさる画面） ===== */
+.recpane{position:fixed;inset:0;z-index:2500;background:var(--bg);overflow:auto;transform:translateY(100%);transition:transform .25s;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+.recpane.on{transform:none}
+.rechead{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:var(--bg)}
+.rechead b{flex:1;font-size:20px}
+.recbox{margin:4px 12px 0;background:var(--surface);border-radius:var(--r);padding:16px;text-align:center}
+.where{font-size:13px;color:var(--sub);margin-bottom:12px}
+.where b{color:var(--text)}
+.bigrec{width:108px;height:108px;border-radius:50%;background:var(--rec);color:#fff;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:14px;box-shadow:0 0 0 8px rgba(214,69,61,.15)}
+.bigrec .sq{width:30px;height:30px;border-radius:50%;background:#fff;margin-bottom:6px}
+.bigrec.rec .sq{border-radius:6px}
+.bigrec .sec{padding:0;font-size:26px;color:#fff}
+.lvl{height:8px;background:var(--fill);border-radius:4px;overflow:hidden;margin:16px 0 4px;position:relative}
 .lvl i{position:absolute;left:0;top:0;bottom:0;width:0;transition:width .1s}
-.lvlscale{display:flex;justify-content:space-between;font-size:10px;color:var(--faint)}
-.trio{display:grid;grid-template-columns:repeat(3,1fr);border-top:.5px solid var(--sep)}
-.trio div{padding:8px 14px}
-.trio div + div{border-left:.5px solid var(--sep)}
-.trio b{display:block;font-size:16px}
-.trio span{font-size:11px;color:var(--sub)}
-.recbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border-top:.5px solid var(--sep);color:#c9443f;font-weight:600}
-.recbtn .ic{width:14px;height:14px;border-radius:50%;background:#c9443f}
-.recbtn.rec .ic{border-radius:3px}
-audio{width:100%;height:36px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;position:relative}
-.chips .cap{width:100%;font-size:12px;color:var(--sub)}
-.chips button{font-size:13px;border-radius:var(--r-s);padding:5px 10px;background:var(--fill);color:var(--sub)}
+.recmsg{font-size:13px;color:var(--sub);min-height:20px}
+audio{width:100%;height:36px;margin-top:8px}
+.recq{margin:12px 12px 0;background:var(--surface);border-radius:var(--r);overflow:hidden}
+.recq .row .seg{width:180px}
+.recq input[type=text]{width:58%;text-align:right;background:transparent}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 16px 12px}
+.chips .cap{width:100%;font-size:12px;color:var(--sub);margin-top:6px}
+.chips button{font-size:13px;border-radius:6px;padding:5px 10px;background:var(--fill);color:var(--sub)}
 .chips button.on{background:var(--accent);color:#fff}
-.cta{margin:16px 12px 0;width:calc(100% - 24px);padding:13px;border-radius:var(--r);background:var(--accent);color:#fff;font-weight:600;font-size:16px}
+.more{display:block;width:100%;text-align:left;padding:12px 16px;color:var(--accent);font-weight:600;font-size:14px;border-top:.5px solid var(--sep)}
+.cta{margin:16px 12px 0;width:calc(100% - 24px);padding:14px;border-radius:var(--r);background:var(--accent);color:#fff;font-weight:700;font-size:16px}
 .cta:disabled{opacity:.4}
+.fine{font-size:12px;color:var(--faint);margin:8px 16px 0;text-align:center}
 
-.toast{position:fixed;left:50%;top:calc(110px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;transition:opacity .2s;z-index:3000;pointer-events:none;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;top:calc(130px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;transition:opacity .2s;z-index:3000;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
-.leaflet-control-attribution{font-size:9px!important;background:rgba(255,255,255,.6)!important}
+.leaflet-control-attribution{font-size:9px!important;background:rgba(255,255,255,.55)!important}
 .leaflet-container{font:inherit}
 .leaflet-bottom.leaflet-right{bottom:var(--attr-b,140px)}
-.spotlbl{transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:4px;background:var(--surface);color:var(--text);border:.5px solid var(--sep);border-radius:5px;padding:2px 6px;font-size:11px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.spotlbl{transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:4px;background:var(--surface);color:var(--text);border-radius:5px;padding:2px 6px;font-size:11px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .spotlbl.sel{outline:2px solid var(--accent)}
-.spotlbl i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.spotlbl i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.evpin{transform:translate(-50%,-100%);display:inline-flex;align-items:center;gap:5px;background:var(--text);color:var(--surface);border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.evpin i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .me{width:14px;height:14px;border-radius:50%;background:#2a7fff;border:2px solid #fff;box-shadow:0 0 0 6px rgba(42,127,255,.2);transform:translate(-50%,-50%)}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 
-<!-- ============ 地図 ============ -->
-<section class="screen on" id="s-map">
-  <div id="map"></div>
-  <div class="topbar">
-    <div class="card tb1">
-      <div class="seg" id="areaSeg"><button data-a="yokogawa">横川</button><button data-a="mukainada">向洋</button></div>
-      <span class="src" id="srcTag">読み込み中…</span>
-    </div>
-    <div class="card tb2"><div class="seg" id="metricSeg"><button class="on" data-m="sound">音</button><button data-m="crowd">人混み</button><button data-m="light">まぶしさ</button><button data-m="smell">におい</button></div></div>
+<div id="map"></div>
+
+<div class="topbar">
+  <div class="card tb1">
+    <div class="seg" id="areaSeg"><button data-a="yokogawa">横川</button><button data-a="mukainada">向洋</button></div>
+    <button class="datebtn" id="dateBtn" aria-label="日にちを選ぶ"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="dateTxt">今日</span><span class="ev" id="dateEv" hidden></span></button>
+    <button class="iconbtn" id="menuBtn" aria-label="設定"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
   </div>
-  <div class="mapbtns" id="mapbtns">
-    <button class="mapbtn" id="styleBtn">道路</button>
-    <button class="mapbtn" id="locate" aria-label="現在地"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l7.5 2.9L13.4 21z"/></svg></button>
-  </div>
-  <div class="card timebar" id="timebar">
-    <button class="say" id="say"><span id="sayTxt">--</span><span class="more">詳しく ›</span></button>
-    <div class="tline">
-      <div class="seg" id="daySeg"><button data-d="wd">平日</button><button data-d="we">土日</button></div>
-      <span class="t num" id="tLabel">12時</span>
-      <button class="now" id="nowBtn">いまに戻す</button>
-      <span style="flex:1"></span>
-      <button class="play" id="play" aria-label="時間を流す"></button>
-    </div>
+  <div class="card tb2"><div class="seg" id="metricSeg"><button class="on" data-m="sound">音</button><button data-m="crowd">人混み</button><button data-m="light">まぶしさ</button><button data-m="smell">におい</button></div></div>
+  <div class="card legend" id="legend"></div>
+</div>
+
+<div class="mapbtns" id="mapbtns">
+  <button class="card mapbtn" id="locate" aria-label="現在地"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l7.5 2.9L13.4 21z"/></svg></button>
+  <button class="card mapbtn" id="styleBtn">道路</button>
+</div>
+<button class="fab" id="recFab" aria-label="記録する"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>記録</button>
+
+<div class="card timebar" id="timebar">
+  <button class="say" id="say"><span class="lv" id="sayLv"></span><span class="w"><span id="sayTxt">--</span><small id="saySub"></small></span><span class="more">詳しく ›</span></button>
+  <div class="tline">
+    <span class="t num" id="tLabel">12時</span>
     <div class="slider"><div class="track" id="track"></div><input type="range" id="hour" min="0" max="23" step="1" aria-label="時刻"></div>
-    <div class="ticks"><span>0</span><span>6</span><span>12</span><span>18</span><span>23時</span></div>
+    <button class="play" id="play" aria-label="時間を流す"></button>
   </div>
-  <div class="sheet" id="sheet"><button class="grab" id="grab" aria-label="閉じる"><i></i></button><div id="sheetBody"></div></div>
-</section>
+  <div class="ticks"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+</div>
 
-<!-- ============ イベント ============ -->
-<section class="screen" id="s-ev">
-  <div class="large"><h1>イベント</h1><p id="evSub">人が集まりやすい日を前もって知る</p></div>
-  <div class="pad"><div class="seg" id="evAreaSeg"><button data-a="yokogawa">横川</button><button data-a="mukainada">向洋</button></div></div>
-  <div id="evBody" style="margin-top:12px"></div>
-  <div class="group-f" style="margin:4px 16px 24px">イベントは公開されている案内から手で集めています。来場者数は出どころがあるときだけ載せます。「記録から見た当日」は、この地図に集まった記録と、いつもの同じ曜日・同じ時間とを比べたものです。</div>
-</section>
+<div class="sheet" id="sheet"><button class="grab" id="grab" aria-label="閉じる"><i></i></button><div id="sheetBody"></div></div>
 
-<!-- ============ 記録 ============ -->
-<section class="screen" id="s-rec">
-  <div class="large"><h1>記録</h1><p>15秒の音と、そのとき感じたことを残します</p></div>
+<!-- ===== 記録 ===== -->
+<section class="recpane" id="recPane" aria-label="記録する">
+  <div class="rechead"><b>記録する</b><button class="x" id="recClose" aria-label="閉じる">✕</button></div>
   <div id="recDemoNote"></div>
-
-  <div class="group-h">場所と時刻</div>
-  <div class="group">
-    <button class="row" id="geoBtn" style="width:100%;text-align:left"><span class="lbl">位置<small id="geoMsg">押すと現在地を取ります（約50mのマス単位で保存）</small></span><span class="val" id="geoVal">未取得</span></button>
-    <div class="row"><span class="lbl">場所の名前<small>例：横川駅前、商店街の入口</small></span><input type="text" id="place" list="placeList" placeholder="入力（任意）" autocomplete="off"></div>
-    <datalist id="placeList"></datalist>
-    <div class="row"><span class="lbl">時刻</span><span class="val num" id="recNow">--</span></div>
+  <div class="recbox">
+    <div class="where" id="where">位置を取得中…</div>
+    <button class="bigrec" id="bigrec"><span class="sq"></span><span id="recLbl">15秒 録音</span></button>
+    <div class="lvl"><i id="lvl"></i></div>
+    <div class="recmsg num" id="recMsg">押すと15秒だけ録音します</div>
+    <div id="playerWrap" hidden><audio id="player" controls></audio></div>
   </div>
-
-  <div class="group-h">音</div>
-  <div class="group">
-    <div class="meter">
-      <div class="big"><b class="num" id="live">--</b><span id="liveUnit">dBFS・いまの大きさ</span></div>
-      <div class="lvl"><i id="lvl"></i></div>
-      <div class="lvlscale"><span>-80 静か</span><span>-50</span><span>-20 大きい</span></div>
-    </div>
-    <div class="trio">
-      <div><b class="num" id="rAvg">--</b><span>平均</span></div>
-      <div><b class="num" id="rMax">--</b><span>最大</span></div>
-      <div><b class="num" id="rT">15</b><span>残り秒</span></div>
-    </div>
-    <div id="playerWrap" hidden style="padding:0 14px 10px"><audio id="player" controls></audio></div>
-    <button class="recbtn" id="recbtn"><span class="ic"></span><span id="recLbl">録音を始める</span></button>
-  </div>
-  <div class="group-f">人の会話が入らない場所で録ってください。録音は承認する人が聞いて確かめ、承認後は地図から再生できます。</div>
-
-  <div class="group-h">感じたこと</div>
-  <div class="group" id="feel">
+  <div class="recq">
     <div class="row"><span class="lbl">人の多さ</span><div class="seg" data-k="crowd"><button>少ない</button><button>ふつう</button><button>多い</button></div></div>
     <div class="row"><span class="lbl">まぶしさ</span><div class="seg" data-k="light"><button>暗め</button><button>ふつう</button><button>強い</button></div></div>
     <div class="row"><span class="lbl">におい</span><div class="seg" data-k="smell"><button>弱い</button><button>ふつう</button><button>強い</button></div></div>
     <div class="row"><span class="lbl">音のつらさ</span><div class="seg" data-k="feel"><button>平気</button><button>少し</button><button>つらい</button></div></div>
+    <div class="row"><span class="lbl">場所の名前<small>なくても大丈夫</small></span><input type="text" id="place" list="placeList" placeholder="例：横川駅前" autocomplete="off"></div>
+    <datalist id="placeList"></datalist>
+    <button class="more" id="tagToggle">気づいたことも選ぶ ›</button>
+    <div id="tagGroup" hidden></div>
   </div>
-
-  <div class="group-h">気づいたこと（いくつでも・任意）</div>
-  <div class="group" id="tagGroup"></div>
-
-  <button class="cta" id="send" disabled>送信する（承認後に地図へ）</button>
-  <div class="group-f" style="text-align:center;margin-bottom:24px" id="sendNote">録音が終わると送信できます</div>
-</section>
-
-<!-- ============ その他 ============ -->
-<section class="screen" id="s-more">
-  <div class="large"><h1>その他</h1><p>表示の切り替えと設定</p></div>
-  <div class="group-h">見るデータ</div>
-  <div class="group">
-    <div class="row"><span class="lbl">データ<small id="dataInfo">--</small></span><div class="seg" id="srcSeg" style="width:150px"><button data-src="real">本物</button><button data-src="demo">デモ</button></div></div>
-    <div class="row"><span class="lbl">地図の塗り方<small>道路は OpenStreetMap の道の形を使います</small></span><div class="seg" id="styleSeg" style="width:150px"><button data-st="area">面</button><button data-st="roads">道路</button></div></div>
-    <button class="row" id="reload" style="width:100%;text-align:left"><span class="lbl">データを読み込み直す</span><span class="val num" id="loadedAt">--</span></button>
-  </div>
-  <div class="group-f">デモは作り物のデータです。本物の記録が少ないうちの見え方の確認用です。</div>
-  <div class="group-h">この端末の補正</div>
-  <div class="group">
-    <div class="row"><span class="lbl">補正値<small>基準の端末や騒音計との差（dB）</small></span><input type="number" id="offset" step="0.1" placeholder="未設定" inputmode="decimal"></div>
-  </div>
-  <div class="group-f">この端末の中だけに保存されます。入れると記録画面に推定dBも出ます。</div>
-  <div class="group-h">ホーム画面に置く</div>
-  <div class="group">
-    <div class="row"><span class="lbl" id="installTxt">iPhone：Safariの共有ボタン（四角から上向きの矢印）→「ホーム画面に追加」。Android：Chromeの︙ →「ホーム画面に追加」。</span></div>
-    <button class="row" id="installBtn" hidden style="width:100%;text-align:left"><span class="lbl">この端末にインストール</span><span class="chev">›</span></button>
-  </div>
-  <div class="group-h">ほかのページ</div>
-  <div class="group">
-    <a class="row" href="about.html"><span class="lbl">使い方とこの企画について</span><span class="chev">›</span></a>
-    <a class="row" href="admin.html"><span class="lbl">承認画面<small>管理者だけ</small></span><span class="chev">›</span></a>
-  </div>
-  <div class="group-f" style="margin-bottom:24px">地図 © OpenStreetMap 協力者。道路の形 © OpenStreetMap 協力者（ODbL）。</div>
+  <button class="cta" id="send" disabled>送る</button>
+  <div class="fine" id="sendNote">録音すると送れます。承認されると地図に出ます</div>
 </section>
 
 <div class="toast" id="toast" role="status"></div>
 
-<nav>
-  <button class="on" data-s="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>地図</button>
-  <button data-s="ev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>イベント</button>
-  <button data-s="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>記録</button>
-  <button data-s="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>その他</button>
-</nav>
-
 <script src="config.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="sensory-core.js?v=2"></script>
+<script src="sensory-core.js?v=3"></script>
 <script>
 const $ = id => document.getElementById(id);
 const SC = window.SensoryCore;
@@ -318,23 +259,30 @@ const dark = matchMedia('(prefers-color-scheme: dark)').matches;
 const params = new URLSearchParams(location.search);
 function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2400); }
 const WD = '日月火水木金土';
-const loNo = m => M[m].loNa + 'のは';               // 静かなのは／少ないのは
-const hiNa = m => M[m].hi + (m === 'sound' ? 'な' : ''); // にぎやかな／多い
-const curDay = () => [0, 6].includes(new Date().getDay()) ? 'we' : 'wd';
+const todayStr = () => SC.localDate(new Date().toISOString());
+const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+const dOf = s => new Date(s + 'T00:00:00');
+const addDays = (s, n) => { const d = dOf(s); d.setDate(d.getDate() + n); return SC.localDate(d.toISOString()); };
+const md = s => { const d = dOf(s); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）'; };
+const longDate = s => { const d = dOf(s); return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）'; };
+const dayLabel = s => s === todayStr() ? '今日 ' + md(s) : s === addDays(todayStr(), 1) ? '明日 ' + md(s) : md(s);
+const say = (m, v) => v == null ? '記録なし' : SC.word(m, v);
+const adj = w => /い$/.test(w) ? w : w + 'な';
+const hiWord = m => adj(M[m].words[2]), loWord = m => adj(M[m].words[0]);
 
 // ===== 状態 =====
-let metric = 'sound', day = curDay(), hour = new Date().getHours(), selSpot = null, playing = null, sheetMode = null;
+let metric = 'sound', selDate = isDate(params.get('date')) ? params.get('date') : todayStr();
+let hour = params.has('h') ? Math.max(0, Math.min(23, +params.get('h') || 0)) : new Date().getHours();
 let area = params.get('area') || localStorage.getItem('ysm.area') || 'yokogawa'; if (!AREAS[area]) area = 'yokogawa';
 let source = params.get('demo') === '1' ? 'demo' : (localStorage.getItem('ysm.source') || 'real');
 let style = params.get('style') || localStorage.getItem('ysm.style') || 'area'; if (!['area', 'roads'].includes(style)) style = 'area';
-let model = null, realRows = null, loadedAt = null, loadError = null, events = [];
-const dayName = () => day === 'wd' ? '平日' : '土日';
+let model = null, realRows = null, loadedAt = null, loadError = null, events = [], vals = [], selSpot = null, sheetMode = null, playing = null, calMonth = null;
 const cfg = window.SENSORY_CONFIG || {};
 const sb = (window.supabase && cfg.supabaseUrl) ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
 const audioUrl = p => p && sb ? sb.storage.from('recordings').getPublicUrl(p).data.publicUrl : null;
 const rowsNow = () => source === 'demo' ? SC.demoRows(area) : (realRows || []);
-// 数字ではなく言葉で（音だけ詳しい画面で小さく数字を添える）
-const say = (m, v) => v == null ? '記録なし' : SC.word(m, v);
+const dayT = () => SC.dayTypeOfDate(selDate);
+const evsToday = () => SC.eventsOn(events, area, selDate);
 
 // ===== データ =====
 async function loadReal(){
@@ -345,9 +293,7 @@ async function loadReal(){
   if (r.error) throw r.error;
   return r.data || [];
 }
-async function loadEvents(){
-  try { const res = await fetch('events.json', { cache: 'no-cache' }); events = (await res.json()).events || []; } catch (e) { events = []; }
-}
+async function loadEvents(){ try { const res = await fetch('events.json', { cache: 'no-cache' }); events = (await res.json()).events || []; } catch (e) { events = []; } }
 async function loadRealRows(force){
   if (source !== 'real' || (realRows && !force)) return;
   try { realRows = await loadReal(); loadError = null; loadedAt = new Date(); }
@@ -358,46 +304,33 @@ function rebuild(){
   const names = new Set(); (realRows || []).forEach(r => r.place && names.add(r.place.trim()));
   $('placeList').innerHTML = [...names].slice(0, 50).map(n => '<option value="' + esc(n) + '">').join('');
   if (selSpot) selSpot = model.spots.find(s => s.key === selSpot.key) || null;
-  refresh(); drawEvents(); drawMore();
+  refresh();
 }
 
-// ===== タブ =====
-function showTab(name){
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.s === name));
-  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + name));
-  if (name === 'map') setTimeout(() => { map.invalidateSize(); layout(); }, 30);
-  if (name === 'ev') drawEvents();
-  if (name === 'more') drawMore();
-  if (name === 'rec') drawRecNote();
-  history.replaceState(null, '', location.pathname + location.search + (name === 'map' ? '' : '#' + name));
-}
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.s)));
-
-// ===== 地図（OpenStreetMap の標準の地図。読めないときは CARTO に切り替え） =====
+// ===== 地図（静かな地図：CARTO。読めないときは OpenStreetMap） =====
 const map = L.map('map', { zoomControl: false }).setView(AREAS[area].center, 16);
 let tileErr = 0, tiles = null;
 function addTiles(kind){
   if (tiles) map.removeLayer(tiles);
   const attr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 協力者';
-  const opt = { maxZoom: 19, className: dark ? 'dark-tiles' : '', attribution: attr };
-  tiles = kind === 'osm' ? L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', opt)
-    : L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', Object.assign({}, opt, { subdomains: 'abcd', attribution: attr + ' &copy; CARTO' }));
-  tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'osm') { addTiles('carto'); toast('地図の絵を別の配信元に切り替えました'); } });
+  tiles = kind === 'carto'
+    ? L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/' + (dark ? 'dark_all' : 'voyager') + '/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: attr + ' &copy; CARTO' })
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'quiet-tiles', attribution: attr });
+  tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'carto') { addTiles('osm'); toast('地図の絵を別の配信元に切り替えました'); } });
   tiles.addTo(map);
 }
-addTiles('osm');
+addTiles('carto');
 
-// 面：記録のある点の間をなめらかにつなぐ
-let cellVals = [];
+// 面：記録のある点のまわりを、3段階の色で塗る
 const Field = L.GridLayer.extend({
   createTile(coords){
     const tile = document.createElement('canvas'); tile.width = tile.height = 256;
-    if (style !== 'area' || !cellVals.length) return tile;
+    if (style !== 'area' || !vals.length) return tile;
     const S = 64, small = document.createElement('canvas'); small.width = small.height = S;
     const sc = small.getContext('2d'); if (!sc) return tile;
     const img = sc.createImageData(S, S), R = 75;
     const nw = map.unproject([coords.x * 256, coords.y * 256], coords.z), se = map.unproject([coords.x * 256 + 256, coords.y * 256 + 256], coords.z), pad = 0.001;
-    const near = cellVals.filter(c => c.v != null && c.lat < nw.lat + pad && c.lat > se.lat - pad && c.lng > nw.lng - pad && c.lng < se.lng + pad);
+    const near = vals.filter(c => c.v != null && c.lat < nw.lat + pad && c.lat > se.lat - pad && c.lng > nw.lng - pad && c.lng < se.lng + pad);
     if (!near.length) return tile;
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
       const ll = map.unproject([coords.x * 256 + (x + .5) * 4, coords.y * 256 + (y + .5) * 4], coords.z);
@@ -408,17 +341,17 @@ const Field = L.GridLayer.extend({
         const w = c.conf / (d * d + 120); ws += w; vs += w * c.v;
       }
       if (!ws) continue;
-      const col = rgb(vs / ws), a = Math.max(0, 1 - dmin / R) * (.45 + .55 * conf), o = (y * S + x) * 4;
-      img.data[o] = col[0]; img.data[o+1] = col[1]; img.data[o+2] = col[2]; img.data[o+3] = Math.round(Math.pow(a, .7) * 125);
+      const col = rgb(vs / ws), a = Math.min(1, Math.max(0, 1 - dmin / R) * 1.6) * (.55 + .45 * conf), o = (y * S + x) * 4;
+      img.data[o] = col[0]; img.data[o+1] = col[1]; img.data[o+2] = col[2]; img.data[o+3] = Math.round(a * 165);
     }
     sc.putImageData(img, 0, 0);
-    const tc = tile.getContext('2d'); tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high'; tc.drawImage(small, 0, 0, 256, 256);
+    const tc = tile.getContext('2d'); tc.imageSmoothingEnabled = true; tc.drawImage(small, 0, 0, 256, 256);
     return tile;
   }
 });
 const field = new Field({ maxZoom: 20, zIndex: 3 }).addTo(map);
 
-// 道路：渋滞の地図のように、道そのものに色を付ける
+// 道路：渋滞の地図のように、ふちどりした線で道を塗る
 const roadsBy = {}, roadState = {}; let segIndex = null;
 const RoadLayer = L.GridLayer.extend({
   createTile(coords){
@@ -427,14 +360,12 @@ const RoadLayer = L.GridLayer.extend({
     const ctx = tile.getContext('2d'); if (!ctx) return tile;
     ctx.scale(2, 2); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const nw = map.unproject([coords.x * 256, coords.y * 256], coords.z), se = map.unproject([coords.x * 256 + 256, coords.y * 256 + 256], coords.z);
-    const segs = segIndex.query(se.lat - .0003, nw.lng - .0003, nw.lat + .0003, se.lng + .0003), zs = Math.pow(2, coords.z - 17);
+    const segs = segIndex.query(se.lat - .0003, nw.lng - .0003, nw.lat + .0003, se.lng + .0003).filter(s => s.v != null && s.al > .05), zs = Math.pow(2, coords.z - 17);
     const pt = ll => { const p = map.project(ll, coords.z); return [p.x - coords.x * 256, p.y - coords.y * 256]; };
-    for (const s of segs) {
-      if (s.v == null) continue;
-      const a = pt(s.a), b = pt(s.b), c = rgb(s.v);
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
-      ctx.strokeStyle = 'rgba(' + c.join(',') + ',' + (0.4 + 0.55 * s.al).toFixed(2) + ')'; ctx.lineWidth = Math.max(2.5, s.w * zs * 1.1); ctx.stroke();
-    }
+    const lw = s => Math.max(3, s.w * zs * 1.1);
+    const line = s => { const a = pt(s.a), b = pt(s.b); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); };
+    segs.forEach(s => { line(s); ctx.strokeStyle = dark ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.95)'; ctx.lineWidth = lw(s) + 3; ctx.stroke(); });
+    segs.forEach(s => { line(s); ctx.strokeStyle = 'rgba(' + rgb(s.v).join(',') + ',' + (0.55 + 0.45 * s.al).toFixed(2) + ')'; ctx.lineWidth = lw(s); ctx.stroke(); });
     return tile;
   }
 });
@@ -447,25 +378,31 @@ async function ensureRoads(){
   catch (e) { roadState[a] = 'error'; toast('道路の形を読み込めませんでした。面の表示に戻します'); setStyle('area'); }
   updateStyleBtn();
 }
-function recolorRoads(){
-  const r = roadsBy[area]; if (!r || style !== 'roads') return;
-  segIndex = SC.colorSegments(r, cellVals, segIndex);
-  roadLayer.redraw();
-}
-function setStyle(s){ style = s; localStorage.setItem('ysm.style', s); updateStyleBtn(); if (s === 'roads') ensureRoads(); field.redraw(); roadLayer.redraw(); drawMore(); }
+function recolorRoads(){ const r = roadsBy[area]; if (!r || style !== 'roads') return; segIndex = SC.colorSegments(r, vals, segIndex); roadLayer.redraw(); }
+function setStyle(s){ style = s; localStorage.setItem('ysm.style', s); updateStyleBtn(); if (s === 'roads') ensureRoads(); field.redraw(); roadLayer.redraw(); if (sheetMode === 'menu') drawSheet(); }
 function updateStyleBtn(){ $('styleBtn').textContent = style === 'roads' ? '面' : '道路'; $('styleBtn').setAttribute('aria-label', style === 'roads' ? '面で塗る' : '道路で塗る'); }
 $('styleBtn').addEventListener('click', () => setStyle(style === 'roads' ? 'area' : 'roads'));
 
-// 場所の名前（ズームしたときと、名前のある主な場所だけ）
-const spotLayer = L.layerGroup().addTo(map);
+// 場所の名前とイベントの印
+const spotLayer = L.layerGroup().addTo(map), evLayer = L.layerGroup().addTo(map);
 function drawSpots(){
   spotLayer.clearLayers(); if (!model) return;
   const z = map.getZoom();
   model.spots.forEach((s, i) => {
-    if (s !== selSpot && (z < 16 || (z < 18 && (!s.named || i > 7)))) return;
-    const v = SC.spotValue(s, metric, day, hour).v;
+    if (s !== selSpot && (z < 17 || (z < 18 && (!s.named || i > 5)))) return;
+    const v = SC.spotValue(s, metric, dayT(), hour).v;
     const icon = L.divIcon({ className: '', iconSize: null, html: '<div class="spotlbl' + (selSpot === s ? ' sel' : '') + '"><i style="background:' + (v == null ? 'var(--fill)' : color(v)) + '"></i>' + esc(s.name) + '</div>' });
     L.marker([s.lat, s.lng], { icon, keyboard: false }).on('click', e => { L.DomEvent.stopPropagation(e); openSpot(s, true); }).addTo(spotLayer);
+  });
+}
+function drawEventPins(){
+  evLayer.clearLayers();
+  evsToday().filter(e => e.lat != null).forEach(e => {
+    const on = SC.eventActive(e, hour), sp = SC.eventSpan(e);
+    L.circle([e.lat, e.lng], { radius: e.radius || 300, color: dark ? '#fff' : '#1c1f23', weight: 1.5, dashArray: '5 5', fill: false, opacity: on ? .7 : .35, interactive: false }).addTo(evLayer);
+    const v = on ? SC.predictArea({ cells: [] }, 'crowd', selDate, hour, [e], area) : null;
+    const icon = L.divIcon({ className: '', iconSize: null, html: '<div class="evpin">' + (v != null ? '<i style="background:' + color(v) + '"></i>' : '') + esc(e.short || e.name) + (on ? '' : '（' + sp[0] + '〜' + sp[1] + '時）') + '</div>' });
+    L.marker([e.lat, e.lng], { icon, keyboard: false }).on('click', ev => { L.DomEvent.stopPropagation(ev); openCalendar(); }).addTo(evLayer);
   });
 }
 map.on('zoomend', drawSpots);
@@ -488,198 +425,213 @@ $('locate').addEventListener('click', () => {
   }, () => toast('位置を取れませんでした（設定で位置情報の許可を確認してください）'), { enableHighAccuracy: true, timeout: 12000 });
 });
 
-// ===== 時間のバー（スライダー。下地の色が24時間の移り変わり） =====
+// ===== 凡例と時間のバー =====
+function drawLegend(){
+  $('legend').innerHTML = M[metric].words.map((w, i) => '<span><i style="background:' + color(i === 0 ? .1 : i === 1 ? .5 : .9) + '"></i>' + w + '</span>').join('') + (source === 'demo' ? '<span class="srcpill">デモ</span>' : '');
+}
 const playSvg = () => playing ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>' : '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
 function drawTimebar(){
-  document.querySelectorAll('#daySeg button').forEach(b => b.classList.toggle('on', b.dataset.d === day));
   $('tLabel').textContent = hour + '時'; $('hour').value = hour; $('play').innerHTML = playSvg();
-  const isNow = hour === new Date().getHours() && day === curDay();
-  $('nowBtn').style.visibility = isNow ? 'hidden' : 'visible';
-  const has = model && model.cells.length;
-  const cols = [...Array(24)].map((_, i) => { const v = has ? SC.areaValue(model, metric, day, i) : null; return v == null ? (dark ? '#3a3b3f' : '#dcdcd8') : color(v); });
-  $('track').style.background = 'linear-gradient(90deg,' + cols.map((c, i) => c + ' ' + (i / 23 * 100).toFixed(1) + '%').join(',') + ')';
-  if (!has) { $('sayTxt').textContent = source === 'real' ? AREAS[area].name + 'はまだ地図に出せる記録がありません' : 'デモの記録がありません'; return; }
-  const v = SC.areaValue(model, metric, day, hour), q = SC.quietest(model.area, metric, day);
-  $('sayTxt').innerHTML = AREAS[area].name + 'の' + M[metric].name + '：<b>' + say(metric, v) + '</b>' + (q != null ? '・' + loNo(metric) + q + '時ごろ' : '');
+  const has = model && (model.cells.length || evsToday().some(e => e.lat != null));
+  const cols = [...Array(24)].map((_, i) => { const v = has ? SC.predictArea(model, metric, selDate, i, events, area) : null; return v == null ? (dark ? '#3a3b3f' : '#dcdcd8') : color(v); });
+  $('track').style.background = 'linear-gradient(90deg,' + cols.map((c, i) => c + ' ' + (i / 24 * 100).toFixed(1) + '%,' + c + ' ' + ((i + 1) / 24 * 100).toFixed(1) + '%').join(',') + ')';
+  const evs = evsToday();
+  if (!has) {
+    $('sayLv').style.background = 'var(--fill)';
+    $('sayTxt').innerHTML = source === 'real' ? 'まだ地図に出せる記録がありません' : 'デモの記録がありません';
+    $('saySub').textContent = source === 'real' ? '「詳しく」からデモで見られます' : '';
+    return;
+  }
+  const v = SC.predictArea(model, metric, selDate, hour, events, area);
+  $('sayLv').style.background = v == null ? 'var(--fill)' : color(v);
+  $('sayTxt').innerHTML = AREAS[area].name + '・' + hour + '時ごろの' + M[metric].name + '　<b>' + say(metric, v) + '</b>';
+  $('saySub').textContent = evs.length ? evs.map(e => e.short || e.name).join('・') + 'の日（目安）' : dayLabel(selDate) + '・' + (dayT() === 'we' ? '土日' : '平日') + 'の記録から';
 }
 $('hour').addEventListener('input', e => { hour = +e.target.value; refresh(); });
-document.querySelectorAll('#daySeg button').forEach(b => b.addEventListener('click', () => { day = b.dataset.d; refresh(); }));
-$('nowBtn').addEventListener('click', () => { hour = new Date().getHours(); day = curDay(); refresh(); });
 $('play').addEventListener('click', () => {
   if (playing){ clearInterval(playing); playing = null; drawTimebar(); return; }
   playing = setInterval(() => { hour = (hour + 1) % 24; refresh(); }, 800); drawTimebar();
 });
-$('say').addEventListener('click', () => { if (model && model.cells.length) openArea(); else openEmpty(); });
+$('say').addEventListener('click', () => openSheet(model && (model.cells.length || evsToday().length) ? 'area' : 'empty'));
 
-// ===== 下から出る詳しい画面 =====
+// ===== 下から出る画面 =====
 function layout(){
-  const tb = $('timebar').offsetHeight, sh = $('sheet').classList.contains('on') ? $('sheet').offsetHeight : 0;
-  $('mapbtns').style.bottom = (Math.max(tb + 16, sh + 8)) + 'px';
+  const tb = $('timebar').offsetHeight, sh = $('sheet').classList.contains('on') ? $('sheet').offsetHeight : 0, bottom = Math.max(tb + 16, sh + 8);
+  $('mapbtns').style.bottom = bottom + 'px'; $('recFab').style.bottom = bottom + 'px';
+  $('recFab').style.display = sh ? 'none' : '';
   document.documentElement.style.setProperty('--attr-b', (tb + 10) + 'px');
 }
 function openSheet(mode){ sheetMode = mode; drawSheet(); $('sheet').classList.add('on'); $('sheet').scrollTop = 0; setTimeout(layout, 240); }
 function closeSheet(){ sheetMode = null; selSpot = null; $('sheet').classList.remove('on'); drawSpots(); setTimeout(layout, 240); }
 function openSpot(s, pan){ if (!s) return; selSpot = s; if (pan) map.panTo([s.lat, s.lng]); drawSpots(); openSheet('spot'); }
-function openArea(){ selSpot = null; drawSpots(); openSheet('area'); }
-function openEmpty(){ selSpot = null; openSheet('empty'); }
+function openCalendar(){ calMonth = selDate.slice(0, 7); selSpot = null; openSheet('cal'); }
 $('grab').addEventListener('click', closeSheet);
+$('dateBtn').addEventListener('click', openCalendar);
+$('menuBtn').addEventListener('click', () => openSheet('menu'));
 
 function bandsHtml(acc){
   const curBand = SC.BANDS.find(b => hour >= b.from && hour <= b.to);
-  return '<div class="bands">' + SC.BANDS.map(b => { const r = SC.bandValue(acc, metric, day, b);
-    return '<div class="' + (b === curBand ? 'cur' : '') + '">' + b.name + '<b>' + say(metric, r.v) + '</b><i style="background:' + (r.v == null ? 'var(--sep)' : color(r.v)) + '"></i></div>'; }).join('') + '</div>';
+  return '<div class="bands">' + SC.BANDS.map(b => { const r = SC.bandValue(acc, metric, dayT(), b);
+    return '<div class="' + (b === curBand ? 'cur' : '') + '" style="border-top-color:' + (r.v == null ? 'var(--sep)' : color(r.v)) + '">' + b.name + '<b>' + say(metric, r.v) + '</b></div>'; }).join('') + '</div>';
 }
-function fmtWhen(iso){ const d = new Date(iso); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '） ' + d.toTimeString().slice(0, 5); }
-function fmtDate(s){ const d = new Date(s + 'T00:00:00'); return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）'; }
-function evWhen(e){ return !e.end || e.start === e.end ? fmtDate(e.start) : fmtDate(e.start) + '〜' + fmtDate(e.end).replace(/^\d+年/, ''); }
+const head = (title, sub) => '<div class="ph"><div class="t"><b>' + title + '</b><span>' + sub + '</span></div><button class="x" data-close aria-label="閉じる">✕</button></div>';
+function spotItem(s, v){ return '<button class="item" data-spot="' + esc(s.key) + '"><span class="dot" style="background:' + color(v) + '"></span><div class="t">' + esc(s.name) + '</div><span class="r">' + say(metric, v) + ' ›</span></button>'; }
 
 function drawSheet(){
   let html = '';
+  const dsub = dayLabel(selDate) + ' ' + hour + '時ごろ';
   if (sheetMode === 'empty') {
-    html = '<div class="ph"><div class="t"><b>まだ地図に出せる記録がありません</b><span>' + AREAS[area].name + '・読み込み ' + (model ? model.rowsTotal : 0) + ' 件のうち、この地域で位置があるもの ' + (model ? model.rowsWithLoc : 0) + ' 件</span></div><button class="x" data-close aria-label="閉じる">✕</button></div>'
-      + '<div style="margin:0 14px 10px;font-size:13px;color:var(--sub)">' + (source === 'real' && loadError ? 'データを読み込めませんでした：' + esc(loadError) : '記録タブから位置つきで送り、承認すると地図に出ます。') + '</div>'
-      + (source === 'real' ? '<div class="banner" style="margin:0 14px 14px"><span>作り物のデータで、記録がたまったときの見え方を確かめられます。</span><button data-act="demo">デモで見る</button></div>' : '<div class="pad-b"></div>');
-  } else if (sheetMode === 'area' && model) {
-    const top = model.spots.map(s => [s, SC.spotValue(s, metric, day, hour)]).filter(r => r[1].v != null).sort((a, b) => b[1].v - a[1].v);
-    const hi = top.slice(0, 3), lo = top.length > 3 ? top.slice(-3).reverse().filter(x => !hi.includes(x)) : [];
-    const evs = events.filter(e => e.area === area).sort((a, b) => b.start.localeCompare(a.start)).slice(0, 2);
-    html = '<div class="ph"><div class="t"><b>' + AREAS[area].name + '全体の' + M[metric].name + '</b><span>' + dayName() + '・記録 ' + model.rowsWithLoc + ' 件</span></div><button class="x" data-close aria-label="閉じる">✕</button></div>'
-      + '<div class="sec" style="padding-top:2px">時間帯ごと（' + dayName() + '）</div>' + bandsHtml(model.area)
-      + (hi.length ? '<div class="sec">' + hour + '時ごろ ' + hiNa(metric) + '場所</div>' + hi.map(([s, r]) => spotItem(s, r)).join('') : '')
-      + (lo.length ? '<div class="sec">' + hour + '時ごろ ' + M[metric].loNa + '場所</div>' + lo.map(([s, r]) => spotItem(s, r)).join('') : '')
-      + (evs.length ? '<div class="sec">この地域のイベント</div>' + evs.map(e => '<button class="item" data-tab="ev"><span class="dot" style="background:var(--accent)"></span><div class="t">' + esc(e.name) + '<small>' + evWhen(e) + '</small></div><span class="r">›</span></button>').join('') : '')
-      + '<div class="pad-b"></div>';
+    html = head('まだ地図に出せる記録がありません', AREAS[area].name)
+      + '<div class="note" style="padding-top:0;font-size:13px;color:var(--sub)">' + (source === 'real' && loadError ? 'データを読み込めませんでした：' + esc(loadError) : '右下の「記録」から位置つきで送り、承認されると地図に出ます。') + '</div>'
+      + (source === 'real' ? '<div class="btnrow" style="margin-top:12px"><button class="btn" data-act="demo">作り物のデータで見てみる</button></div>' : '') + '<div class="pad-b"></div>';
+  } else if (sheetMode === 'area') {
+    const day = dayT(), rows = model.spots.map(s => [s, SC.spotValue(s, metric, day, hour).v]).filter(r => r[1] != null).sort((a, b) => b[1] - a[1]);
+    const hi = rows.filter(r => SC.levelOf(r[1]) === 2).slice(0, 3), lo = rows.filter(r => SC.levelOf(r[1]) === 0).slice(-3).reverse();
+    const evs = evsToday();
+    html = head(AREAS[area].name + 'の' + M[metric].name, dsub)
+      + evs.map(e => '<div class="warnline"><b>' + esc(e.name) + '</b> の日です。会場のまわりは、いつもより人も音も多くなりそうです（目安）。</div>').join('')
+      + '<div class="sec">時間帯ごと（' + (day === 'we' ? '土日' : '平日') + 'の記録から）</div>' + bandsHtml(model.area)
+      + (hi.length ? '<div class="sec">' + hiWord(metric) + 'ところ</div>' + hi.map(r => spotItem(r[0], r[1])).join('') : '')
+      + (lo.length ? '<div class="sec">' + loWord(metric) + 'ところ</div>' + lo.map(r => spotItem(r[0], r[1])).join('') : '')
+      + '<div class="note">記録と、曜日・時間・イベントから出した目安です。</div><div class="pad-b"></div>';
   } else if (sheetMode === 'spot' && selSpot) {
-    const s = selSpot, cur = SC.spotValue(s, metric, day, hour), tags = SC.tagCounts(s.rows);
-    const clips = s.rows.slice().sort((a, b) => (b.recorded_at || '').localeCompare(a.recorded_at || '')).slice(0, 3);
-    const q = SC.quietest(s.acc, metric, day);
-    html = '<div class="ph"><div class="t"><b>' + esc(s.name) + '</b><span>' + dayName() + ' ' + hour + '時ごろ・記録 ' + s.n + ' 件' + (s.n < 10 ? '（少なめ）' : '') + (cur.approx ? '・近い時間から推定' : '') + '</span></div><button class="x" data-close aria-label="閉じる">✕</button></div>'
+    const s = selSpot, day = dayT(), clip = s.rows.filter(r => r.audio_path).sort((a, b) => (b.recorded_at || '').localeCompare(a.recorded_at || ''))[0];
+    const nearEv = evsToday().find(e => e.lat != null && SC.eventActive(e, hour) && SC.distM(s.lat, s.lng, e.lat, e.lng) < (e.radius || 300));
+    html = head(esc(s.name), dsub + (s.n < 10 ? '・記録が少なめ' : ''))
       + '<div class="facts">' + Object.keys(M).map(m => { const v = SC.spotValue(s, m, day, hour).v;
-          return '<div><span class="dot" style="background:' + (v == null ? 'var(--fill)' : color(v)) + '"></span><span class="k">' + M[m].name + '</span><b>' + say(m, v) + (m === 'sound' && v != null ? '<small class="num">' + M.sound.fmt(v) + '</small>' : '') + '</b></div>'; }).join('') + '</div>'
-      + '<div class="sec">' + M[metric].name + 'の時間帯ごと（' + dayName() + '）' + (q != null ? '・' + loNo(metric) + ' ' + q + '時ごろ' : '') + '</div>' + bandsHtml(s.acc)
-      + (tags.length ? '<div class="sec">よく選ばれた気づき</div><div class="tagline">' + tags.slice(0, 6).map(([k, n]) => '<span>' + esc(SC.TAG_LABEL[k] || k) + ' <b class="num">' + n + '</b></span>').join('') + '</div>' : '')
-      + '<div class="sec">最近の記録</div>'
-      + clips.map(r => { const url = audioUrl(r.audio_path);
-          return '<div class="item"><button class="pb" ' + (url ? 'data-audio="' + esc(url) + '"' : 'disabled') + ' aria-label="録音を再生"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></button><div class="t">' + (r.recorded_at ? fmtWhen(r.recorded_at) : '日時なし') + '<small>' + [r.avg_dbfs != null ? '音 ' + SC.word('sound', SC.soundNorm(r.avg_dbfs)) : '', r.crowd ? '人 ' + M.crowd.words[r.crowd - 1] : '', r.light ? '光 ' + M.light.words[r.light - 1] : '', r.smell ? 'におい ' + M.smell.words[r.smell - 1] : ''].filter(Boolean).join('・') + '</small></div></div>'; }).join('')
-      + (source === 'demo' ? '<div class="group-f" style="margin:4px 14px 0">デモなので録音はありません。</div>' : '') + '<div class="pad-b"></div>';
+          return '<div><span class="dot" style="background:' + (v == null ? 'var(--sep)' : color(v)) + '"></span><span class="k">' + M[m].name + '</span><b>' + say(m, v) + '</b></div>'; }).join('') + '</div>'
+      + (nearEv ? '<div class="warnline">' + esc(nearEv.short || nearEv.name) + 'の会場の近くです。この日はもっと人も音も多くなりそうです。</div>' : '')
+      + '<div class="sec">' + M[metric].name + 'の時間帯ごと</div>' + bandsHtml(s.acc)
+      + (clip ? '<button class="playbtn" data-audio="' + esc(audioUrl(clip.audio_path)) + '"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>いちばん新しい録音を聞く</button>' : '')
+      + '<div class="pad-b"></div>';
+  } else if (sheetMode === 'cal') {
+    html = calHtml();
+  } else if (sheetMode === 'menu') {
+    const located = realRows ? realRows.filter(r => r.cell_lat != null).length : 0;
+    html = head('設定', '')
+      + '<div class="row"><span class="lbl">データ<small>' + (source === 'demo' ? '作り物のデータで表示中' : (loadError ? '読み込みエラー' : '承認済み ' + (realRows ? realRows.length : 0) + ' 件（位置あり ' + located + ' 件）')) + '</small></span><div class="seg" id="srcSeg"><button data-src="real" class="' + (source === 'real' ? 'on' : '') + '">本物</button><button data-src="demo" class="' + (source === 'demo' ? 'on' : '') + '">デモ</button></div></div>'
+      + '<div class="row"><span class="lbl">塗り方</span><div class="seg" id="styleSeg"><button data-st="area" class="' + (style === 'area' ? 'on' : '') + '">面</button><button data-st="roads" class="' + (style === 'roads' ? 'on' : '') + '">道路</button></div></div>'
+      + '<div class="row"><span class="lbl">音の補正（dB）<small>この端末だけに保存</small></span><input type="number" id="offset" step="0.1" placeholder="なし" inputmode="decimal" value="' + esc(localStorage.getItem('dbOffset') || '') + '"></div>'
+      + '<button class="row" id="reload" style="width:100%;text-align:left"><span class="lbl">読み込み直す<small>' + (loadedAt ? loadedAt.toTimeString().slice(0, 5) + ' に読み込み' : '') + '</small></span></button>'
+      + (deferredInstall ? '<button class="row" id="installBtn" style="width:100%;text-align:left"><span class="lbl">ホーム画面に置く</span></button>' : '')
+      + '<a class="row" href="about.html"><span class="lbl">使い方とこの企画について</span>›</a>'
+      + '<a class="row" href="admin.html"><span class="lbl">承認画面<small>管理者だけ</small></span>›</a>'
+      + '<div class="note">地図 © OpenStreetMap 協力者 © CARTO。道路の形 © OpenStreetMap 協力者（ODbL）。</div><div class="pad-b"></div>';
   }
   const b = $('sheetBody'); b.innerHTML = html;
   b.querySelectorAll('[data-close]').forEach(x => x.addEventListener('click', closeSheet));
   b.querySelectorAll('[data-spot]').forEach(x => x.addEventListener('click', () => openSpot(model.spots.find(s => s.key === x.dataset.spot), true)));
-  b.querySelectorAll('[data-audio]').forEach(x => x.addEventListener('click', () => playClip(x)));
+  b.querySelectorAll('[data-audio]').forEach(x => x.addEventListener('click', () => { const a = new Audio(x.dataset.audio); a.play().catch(() => toast('録音を再生できませんでした')); }));
   b.querySelectorAll('[data-act="demo"]').forEach(x => x.addEventListener('click', () => { closeSheet(); setSource('demo'); }));
-  b.querySelectorAll('[data-tab]').forEach(x => x.addEventListener('click', () => showTab(x.dataset.tab)));
-}
-function spotItem(s, r){ return '<button class="item" data-spot="' + esc(s.key) + '"><span class="dot" style="background:' + color(r.v) + ';opacity:' + (.45 + .55 * r.conf) + '"></span><div class="t">' + esc(s.name) + '<small>記録 ' + s.n + ' 件' + (r.approx ? '・近い時間から推定' : '') + '</small></div><span class="r">' + say(metric, r.v) + ' ›</span></button>'; }
-let clipAudio = null;
-function playClip(btn){
-  if (clipAudio && clipAudio._btn === btn && !clipAudio.paused) { clipAudio.pause(); return; }
-  if (clipAudio) clipAudio.pause();
-  clipAudio = new Audio(btn.dataset.audio); clipAudio._btn = btn;
-  clipAudio.play().catch(() => toast('録音を再生できませんでした'));
+  b.querySelectorAll('[data-day]').forEach(x => x.addEventListener('click', () => { setDate(x.dataset.day); }));
+  b.querySelectorAll('[data-mon]').forEach(x => x.addEventListener('click', () => { calMonth = x.dataset.mon; drawSheet(); }));
+  b.querySelectorAll('[data-go]').forEach(x => x.addEventListener('click', () => { const e = events.find(e => e.id === x.dataset.go); hour = SC.eventSpan(e)[0] + 3; calMonth = e.start.slice(0, 7); setDate(e.start); }));
+  b.querySelectorAll('[data-show]').forEach(x => x.addEventListener('click', () => closeSheet()));
+  b.querySelectorAll('#srcSeg [data-src]').forEach(x => x.addEventListener('click', () => { setSource(x.dataset.src); drawSheet(); }));
+  b.querySelectorAll('#styleSeg [data-st]').forEach(x => x.addEventListener('click', () => setStyle(x.dataset.st)));
+  const off = b.querySelector('#offset'); if (off) off.addEventListener('input', () => localStorage.setItem('dbOffset', off.value));
+  const rl = b.querySelector('#reload'); if (rl) rl.addEventListener('click', () => Promise.all([loadRealRows(true), loadEvents()]).then(() => { rebuild(); drawSheet(); toast('読み込み直しました'); }));
+  const ib = b.querySelector('#installBtn'); if (ib) ib.addEventListener('click', async () => { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; drawSheet(); });
 }
 
+// ===== カレンダー =====
+function calHtml(){
+  const [y, m] = calMonth.split('-').map(Number), first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate();
+  const prev = SC.localDate(new Date(y, m - 2, 1).toISOString()).slice(0, 7), next = SC.localDate(new Date(y, m, 1).toISOString()).slice(0, 7);
+  const today = todayStr();
+  let cells = WD.split('').map(w => '<span class="wd">' + w + '</span>').join('');
+  for (let i = 0; i < first.getDay(); i++) cells += '<button class="other" tabindex="-1"></button>';
+  for (let d = 1; d <= days; d++) {
+    const ds = calMonth + '-' + String(d).padStart(2, '0'), wd = (first.getDay() + d - 1) % 7;
+    const evs = SC.eventsOn(events, area, ds), v = model && (model.cells.length || evs.length) ? SC.predictDay(model, metric, ds, events, area) : null;
+    cells += '<button data-day="' + ds + '" class="' + [ds === today ? 'today' : '', ds === selDate ? 'sel' : '', wd === 0 ? 'sun' : wd === 6 ? 'sat' : ''].join(' ') + '" aria-label="' + longDate(ds) + (evs.length ? '、' + esc(evs[0].name) : '') + '"><b>' + d + '</b>'
+      + (evs.length ? '<em>' + esc(evs[0].short || evs[0].name) + '</em>' : '') + (v != null ? '<i style="background:' + color(v) + '"></i>' : '') + '</button>';
+  }
+  const evs = SC.eventsOn(events, area, selDate);
+  const pv = model && (model.cells.length || evs.length) ? SC.predictDay(model, metric, selDate, events, area) : null;
+  let peak = null; if (pv != null) { let bv = -1; for (let h = 8; h <= 22; h++) { const v = SC.predictArea(model, metric, selDate, h, events, area); if (v != null && v > bv) { bv = v; peak = h; } } }
+  const list = events.filter(e => e.area === area).sort((a, b) => b.start.localeCompare(a.start));
+  return head('カレンダー', AREAS[area].name + '・下の色は、その日の' + M[metric].name + 'がいちばん強い時間の目安')
+    + '<div class="calhead"><button data-mon="' + prev + '" aria-label="前の月">‹</button><b>' + y + '年' + m + '月</b><button data-mon="' + next + '" aria-label="次の月">›</button></div>'
+    + '<div class="cal">' + cells + '</div>'
+    + '<div class="daybox"><h3>' + longDate(selDate) + '</h3>'
+    + '<div class="p">' + (pv == null ? 'この日の目安を出せるだけの記録がまだありません。' : M[metric].name + 'は <b style="color:var(--text)">' + say(metric, pv) + '</b> になりそう' + (peak != null ? '（いちばん強いのは ' + peak + '時ごろ）' : '') + '。') + '</div>'
+    + evs.map(evCard).join('')
+    + '<div class="btnrow" style="padding:10px 0 0"><button class="btn" data-show>この日を地図で見る</button></div></div>'
+    + (list.length ? '<div class="sec">' + AREAS[area].name + 'のイベント</div>' + list.map(e => '<button class="item" data-go="' + esc(e.id) + '"><span class="dot" style="background:var(--lv2)"></span><div class="t">' + esc(e.name) + '<small>' + longDate(e.start) + (e.end && e.end !== e.start ? '〜' : '') + '</small></div><span class="r">›</span></button>').join('')
+      : '<div class="note">' + AREAS[area].name + 'のイベントはまだ見つかっていません。</div>')
+    + '<div class="note">イベントは公開されている案内から集めています。来場者数は公表されていないので、地図の予測は目安です。</div><div class="pad-b"></div>';
+}
+function evCard(e){
+  const sp = SC.eventSpan(e);
+  return '<div class="evcard"><b>' + esc(e.name) + '</b><div class="m">' + esc(e.place || '') + '</div><dl>'
+    + '<dt>時間</dt><dd>' + (e.hours ? esc(e.hours) : sp[0] + '〜' + sp[1] + '時ごろ（目安）') + '</dd>'
+    + (e.what ? '<dt>内容</dt><dd>' + esc(e.what) + '</dd>' : '')
+    + (e.senses && e.senses.length ? '<dt>注意</dt><dd>' + e.senses.map(esc).join('、') + '</dd>' : '')
+    + '<dt>人出</dt><dd>' + (e.crowd ? esc(e.crowd) : '来場者数の公表は見つかっていません') + '</dd>'
+    + (e.repeat ? '<dt>次回</dt><dd>' + esc(e.repeat) + '</dd>' : '')
+    + (e.notes ? '<dt>メモ</dt><dd>' + esc(e.notes) + '</dd>' : '') + '</dl>'
+    + '<div class="src">出どころ：' + (e.sources || []).map(s => '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a>').join('、') + (e.loc_note ? '。' + esc(e.loc_note) : '') + '</div></div>';
+}
+function setDate(ds){
+  selDate = ds; if (sheetMode === 'cal') { calMonth = ds.slice(0, 7); }
+  refresh();
+  const e = evsToday().find(e => e.lat != null); if (e) map.setView([e.lat, e.lng], 16);
+}
+
+// ===== 全体の描き直し =====
 function refresh(){
-  cellVals = model ? model.cells.map(c => { const r = SC.cellValue(c, metric, day, hour); return { lat: c.lat, lng: c.lng, v: r.v, conf: r.conf }; }) : [];
-  recolorRoads(); field.redraw(); drawSpots(); drawTimebar();
-  if (sheetMode) drawSheet();
-  document.querySelectorAll('#areaSeg button,#evAreaSeg button').forEach(b => b.classList.toggle('on', b.dataset.a === area));
-  const t = $('srcTag'); t.className = 'src' + (source === 'demo' ? ' demo' : '');
-  t.textContent = source === 'demo' ? 'デモ・作り物' : (loadError ? '読み込みエラー' : '承認済みの記録');
+  vals = model ? SC.predictCells(model, metric, selDate, hour, events, area) : [];
+  recolorRoads(); field.redraw(); drawSpots(); drawEventPins(); drawTimebar(); drawLegend();
+  if (sheetMode && sheetMode !== 'menu') drawSheet();
+  document.querySelectorAll('#areaSeg button').forEach(b => b.classList.toggle('on', b.dataset.a === area));
+  $('dateTxt').textContent = dayLabel(selDate); $('dateEv').hidden = !evsToday().length;
   layout();
 }
 document.querySelectorAll('#metricSeg button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('#metricSeg button').forEach(x => x.classList.toggle('on', x === b)); metric = b.dataset.m; refresh();
 }));
 function setArea(a, move){
-  area = a; localStorage.setItem('ysm.area', a); segIndex = null;
+  area = a; localStorage.setItem('ysm.area', a); segIndex = null; selSpot = null;
   if (sheetMode === 'spot') closeSheet();
   rebuild();
   if (move !== false) { if (model && model.cells.length) fitData(); else map.setView(AREAS[a].center, 16); }
   if (style === 'roads') ensureRoads();
 }
-document.querySelectorAll('#areaSeg button,#evAreaSeg button').forEach(b => b.addEventListener('click', () => setArea(b.dataset.a)));
-
-// ===== イベント =====
-function cmpCell(m, v){ return v == null ? '<span style="color:var(--faint)">—</span>' : '<span><span class="dot" style="background:' + color(v) + '"></span>' + say(m, v) + '</span>'; }
-function drawEvents(){
-  const list = events.filter(e => e.area === area).sort((a, b) => b.start.localeCompare(a.start));
-  const today = SC.localDate(new Date().toISOString());
-  $('evSub').textContent = AREAS[area].name + '（' + AREAS[area].sub + '）で人が集まりやすい日';
-  if (!list.length) { $('evBody').innerHTML = '<div class="group"><div class="row"><span class="lbl">' + AREAS[area].name + 'のイベントはまだ載っていません<small>出どころのはっきりした案内が見つかったものから足していきます</small></span></div></div>'; return; }
-  $('evBody').innerHTML = list.map(e => {
-    const end = e.end || e.start, past = end < today, soon = e.start > today;
-    const days = []; for (let d = new Date(e.start + 'T00:00:00'); days.length < 31; d.setDate(d.getDate() + 1)) { const ds = SC.localDate(d.toISOString()); if (ds > end) break; days.push(ds); }
-    let cmp = null; for (const ds of days) { const c = SC.dayCompare(rowsNow(), ds, area); if (c.n) { cmp = Object.assign(c, { date: ds }); break; } }
-    return '<div class="ev"><div class="eh"><span class="when">' + evWhen(e) + '<span class="pill">' + (past ? '終了' : soon ? 'これから' : '開催中') + '</span></span><b>' + esc(e.name) + '</b><span class="pl">' + esc(e.place || '') + '</span></div>'
-      + '<dl class="kv">' + (e.what ? '<dt>内容</dt><dd>' + esc(e.what) + '</dd>' : '') + (e.hours ? '<dt>時間</dt><dd>' + esc(e.hours) + '</dd>' : '')
-      + '<dt>人出</dt><dd>' + (e.crowd ? esc(e.crowd) : '来場者数の公表は見つかっていません') + '</dd>'
-      + (e.senses && e.senses.length ? '<dt>注意</dt><dd>' + e.senses.map(esc).join('、') + '</dd>' : '')
-      + (e.repeat ? '<dt>次回</dt><dd>' + esc(e.repeat) + '</dd>' : '') + (e.notes ? '<dt>メモ</dt><dd>' + esc(e.notes) + '</dd>' : '') + '</dl>'
-      + '<div class="cmp"><div class="h">記録から見た当日' + (source === 'demo' ? '（デモ）' : '') + '</div>'
-      + (cmp ? '<div style="font-size:12px;color:var(--sub);margin-bottom:4px">' + fmtDate(cmp.date) + ' ' + cmp.hours[0] + '〜' + cmp.hours[cmp.hours.length - 1] + '時の記録 ' + cmp.n + ' 件と、いつもの' + (cmp.day === 'we' ? '土日' : '平日') + 'の同じ時間（' + cmp.usualN + ' 件）</div>'
-          + '<div class="cmprow"><span class="k"></span><span class="k">当日</span><span class="k">いつも</span></div>'
-          + Object.keys(M).map(m => '<div class="cmprow"><span class="k">' + M[m].name + '</span>' + cmpCell(m, cmp.m[m].on) + cmpCell(m, cmp.m[m].usual) + '</div>').join('')
-        : '<div style="color:var(--faint)">' + (past ? 'この日の記録はまだありません。' : '当日に記録してもらえると、次の年の目安になります。') + '</div>')
-      + '</div>'
-      + '<div class="srcs">出どころ：' + (e.sources || []).map(s => '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a>').join('、') + (e.checked ? '（' + esc(e.checked) + ' に確認）' : '') + '</div></div>';
-  }).join('');
-}
-
-// ===== その他 =====
-function setSource(s){
-  source = s; localStorage.setItem('ysm.source', s); if (sheetMode === 'spot') closeSheet(); drawRecNote();
-  loadRealRows(false).then(() => { rebuild(); fitData(); });
-}
-function fitData(){ if (model && model.cells.length) map.fitBounds(model.bounds, { paddingTopLeft: [20, 110], paddingBottomRight: [20, 150], maxZoom: 17 }); }
-function drawMore(){
-  document.querySelectorAll('#srcSeg button').forEach(b => b.classList.toggle('on', b.dataset.src === source));
-  document.querySelectorAll('#styleSeg button').forEach(b => b.classList.toggle('on', b.dataset.st === style));
-  const located = realRows ? realRows.filter(r => r.cell_lat != null).length : 0;
-  $('dataInfo').textContent = source === 'demo' ? '作り物のデータで表示中' : (loadError ? '読み込みエラー：' + loadError : '承認済み ' + (realRows ? realRows.length : 0) + ' 件（位置あり ' + located + ' 件）');
-  $('loadedAt').textContent = loadedAt ? loadedAt.toTimeString().slice(0, 5) + ' に読み込み' : '--';
-}
-document.querySelectorAll('#srcSeg button').forEach(b => b.addEventListener('click', () => setSource(b.dataset.src)));
-document.querySelectorAll('#styleSeg button').forEach(b => b.addEventListener('click', () => setStyle(b.dataset.st)));
-$('reload').addEventListener('click', () => { Promise.all([loadRealRows(true), loadEvents()]).then(() => { rebuild(); toast('読み込み直しました'); }); });
-const offInput = $('offset');
-offInput.value = localStorage.getItem('dbOffset') ?? '';
-offInput.addEventListener('input', () => localStorage.setItem('dbOffset', offInput.value));
-function offset(){ const v = parseFloat(localStorage.getItem('dbOffset')); return isNaN(v) ? null : v; }
+document.querySelectorAll('#areaSeg button').forEach(b => b.addEventListener('click', () => setArea(b.dataset.a)));
+function setSource(s){ source = s; localStorage.setItem('ysm.source', s); if (sheetMode === 'spot') closeSheet(); drawRecNote(); loadRealRows(false).then(() => { rebuild(); fitData(); }); }
+function fitData(){ if (model && model.cells.length) map.fitBounds(model.bounds, { paddingTopLeft: [20, 140], paddingBottomRight: [20, 130], maxZoom: 17 }); }
 let deferredInstall = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; $('installBtn').hidden = false; });
-$('installBtn').addEventListener('click', async () => { if (!deferredInstall) return; deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; $('installBtn').hidden = true; });
-if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('installTxt').textContent = 'ホーム画面から開いています。';
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
 
 // ===== 記録 =====
 const rec = { crowd: null, light: null, smell: null, feel: null, tags: new Set() };
 let lastBlob = null, lastResult = null, cell = null, recBusy = false, sent = false;
-function drawRecNote(){ $('recDemoNote').innerHTML = source === 'demo' ? '<div class="banner"><span>いまはデモ表示ですが、ここから送る記録は<b>本物</b>として承認待ちに入ります。</span></div>' : ''; }
-function tickClock(){ const d = new Date(); $('recNow').textContent = (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '） ' + d.toTimeString().slice(0, 5); }
-tickClock(); setInterval(tickClock, 1000);
+function offset(){ const v = parseFloat(localStorage.getItem('dbOffset')); return isNaN(v) ? null : v; }
+function drawRecNote(){ $('recDemoNote').innerHTML = source === 'demo' ? '<div class="warnline" style="margin:0 12px 8px">いまはデモ表示ですが、ここから送る記録は本物として承認待ちに入ります。</div>' : ''; }
+$('recFab').addEventListener('click', () => { $('recPane').classList.add('on'); drawRecNote(); getLocation(); });
+$('recClose').addEventListener('click', () => $('recPane').classList.remove('on'));
 $('tagGroup').innerHTML = SC.TAG_GROUPS.map(g => '<div class="chips"><span class="cap">' + g.label + '</span>' + g.tags.map(k => '<button data-tag="' + k + '">' + SC.TAG_LABEL[k] + '</button>').join('') + '</div>').join('');
 $('tagGroup').querySelectorAll('[data-tag]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.tag; if (rec.tags.has(k)) rec.tags.delete(k); else rec.tags.add(k); b.classList.toggle('on', rec.tags.has(k)); }));
-document.querySelectorAll('#feel .seg').forEach(g => g.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {
+$('tagToggle').addEventListener('click', () => { const g = $('tagGroup'); g.hidden = !g.hidden; $('tagToggle').textContent = g.hidden ? '気づいたことも選ぶ ›' : '気づいたことをしまう'; });
+document.querySelectorAll('.recq .seg').forEach(g => g.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {
   const on = !b.classList.contains('on'); g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b && on)); rec[g.dataset.k] = on ? i + 1 : null;
 })));
-$('geoBtn').addEventListener('click', () => {
-  if (!navigator.geolocation) { $('geoMsg').textContent = 'この端末では位置を取れません'; return; }
-  $('geoVal').textContent = '取得中…';
+function getLocation(){
+  if (cell) return;
+  if (!navigator.geolocation) { $('where').textContent = 'この端末では位置を取れません（位置なしでも送れますが、地図には出ません）'; return; }
+  $('where').textContent = '位置を取得中…';
   navigator.geolocation.getCurrentPosition(p => {
     cell = SC.snap(p.coords.latitude, p.coords.longitude);
     const a = SC.areaOf(cell.lat, cell.lng);
-    $('geoVal').innerHTML = '<b>' + (a ? AREAS[a].name + 'の中' : '対象の地域の外') + '</b><br><span class="num">誤差 ±' + Math.round(p.coords.accuracy) + 'm</span>';
-    $('geoMsg').textContent = a ? '約50mのマスの中心だけを保存します' : '横川・向洋の外でも送れますが、地図には出ません';
+    $('where').innerHTML = a ? '<b>' + AREAS[a].name + '</b>で記録します（約50mのマス単位で保存）' : '横川・向洋の外にいます。送れますが、地図には出ません';
     if (!$('place').value && a && realRows) { const s = SC.nearestSpot(SC.buildModel(realRows, a), cell.lat, cell.lng, 60); if (s && s.named) $('place').value = s.name; }
-    if (lastResult) { lastResult.cell_lat = cell.lat; lastResult.cell_lng = cell.lng; }
-  }, e => { $('geoVal').textContent = '取れませんでした'; $('geoMsg').textContent = '設定で位置情報の許可を確認してください（' + e.message + '）'; }, { enableHighAccuracy: true, timeout: 15000 });
-});
-const showDb = v => { if (!isFinite(v)) return '--'; const o = offset(); return (o === null ? v : v + o).toFixed(1); };
-$('recbtn').addEventListener('click', async () => {
+  }, e => { $('where').innerHTML = '位置を取れませんでした。<button id="geoRetry" style="color:var(--accent);font-weight:600">もう一度</button>'; $('geoRetry').onclick = getLocation; }, { enableHighAccuracy: true, timeout: 15000 });
+}
+$('bigrec').addEventListener('click', async () => {
   if (recBusy) return;
-  recBusy = true; sent = false; $('send').disabled = true; $('sendNote').textContent = '録音中…';
-  $('recbtn').classList.add('rec'); $('recLbl').textContent = '録音中（15秒）'; $('playerWrap').hidden = true;
-  $('liveUnit').textContent = offset() === null ? 'dBFS・いまの大きさ' : '推定dB・いまの大きさ';
+  recBusy = true; sent = false; $('send').disabled = true; $('playerWrap').hidden = true;
+  $('bigrec').classList.add('rec'); $('recMsg').textContent = '録音中…';
   const DURATION = 15;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -694,10 +646,8 @@ $('recbtn').addEventListener('click', async () => {
         let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
         const ms = s / buf.length, db = 10 * Math.log10(ms || 1e-12);
         sumPow += ms; n++; if (db > maxDb) maxDb = db;
-        const avgDb = 10 * Math.log10(sumPow / n || 1e-12);
-        $('live').textContent = showDb(db); $('rAvg').textContent = showDb(avgDb); $('rMax').textContent = showDb(maxDb);
         $('lvl').style.width = Math.max(0, Math.min(100, (db + 80) / 60 * 100)) + '%'; $('lvl').style.background = color(SC.soundNorm(db));
-        const left = DURATION - (performance.now() - start) / 1000; $('rT').textContent = Math.max(0, Math.ceil(left));
+        const left = DURATION - (performance.now() - start) / 1000; $('recLbl').textContent = 'のこり ' + Math.max(0, Math.ceil(left)) + '秒';
         if (left > 0) setTimeout(tick, 100); else done();
       };
       tick();
@@ -709,18 +659,19 @@ $('recbtn').addEventListener('click', async () => {
     if (lastBlob) { $('player').src = URL.createObjectURL(lastBlob); $('playerWrap').hidden = false; }
     const d = new Date(), o = offset();
     lastResult = { recorded_at: d.toISOString(), weekday: d.getDay(), hour: d.getHours(), avg_dbfs: +avgDb.toFixed(1), max_dbfs: +maxDb.toFixed(1), db_offset: o, est_avg_db: o === null ? null : +(avgDb + o).toFixed(1) };
-    $('live').textContent = showDb(avgDb); $('send').disabled = false;
-    $('sendNote').textContent = cell ? '選んでいない項目は空のまま送られます' : '位置を取っていないので、地図には出ません';
+    $('recMsg').textContent = '音は「' + SC.word('sound', SC.soundNorm(avgDb)) + '」でした（平均 ' + avgDb.toFixed(1) + ' dBFS）';
+    $('send').disabled = false;
+    $('sendNote').textContent = cell ? '選ばなかった項目は空のまま送られます' : '位置がないので、地図には出ません';
   } catch (e) {
-    $('sendNote').textContent = 'マイクが使えませんでした：' + (e.message || e) + '。マイクの許可を確認してください。';
-  } finally { recBusy = false; $('recbtn').classList.remove('rec'); $('recLbl').textContent = lastResult ? '録り直す' : '録音を始める'; }
+    $('recMsg').textContent = 'マイクが使えませんでした。マイクの許可を確認してください（' + (e.message || e) + '）';
+  } finally { recBusy = false; $('bigrec').classList.remove('rec'); $('recLbl').textContent = lastResult ? '録り直す' : '15秒 録音'; }
 });
 $('send').addEventListener('click', async () => {
   const note = $('sendNote');
   if (!lastResult) { note.textContent = '先に録音してください'; return; }
   if (sent) { note.textContent = 'この録音は送信済みです'; return; }
-  if (!sb) { note.textContent = '送信用の部品が読み込めませんでした。通信状態を確かめて再読み込みしてください'; return; }
-  $('send').disabled = true; note.textContent = '送信中…';
+  if (!sb) { note.textContent = '送信用の部品が読み込めませんでした。通信状態を確かめて開き直してください'; return; }
+  $('send').disabled = true; note.textContent = '送っています…';
   try {
     let audio_path = null;
     if (lastBlob) {
@@ -735,14 +686,13 @@ $('send').addEventListener('click', async () => {
     if (tags.length) row.tags = tags;
     const ins = await sb.from('submissions').insert(row);
     if (ins.error) throw ins.error;
-    sent = true; note.textContent = '送信しました。承認されると地図に出ます。ありがとうございます'; toast('送信しました');
-  } catch (e) { note.textContent = '送信できませんでした：' + (e.message || e); $('send').disabled = false; }
+    sent = true; note.textContent = '送りました。承認されると地図に出ます。ありがとうございます'; toast('送りました');
+  } catch (e) { note.textContent = '送れませんでした：' + (e.message || e); $('send').disabled = false; }
 });
 
 // ===== 起動 =====
-updateStyleBtn(); drawTimebar(); refresh();
+updateStyleBtn(); refresh();
 if (style === 'roads') ensureRoads();
-if (['ev', 'rec', 'more'].includes(location.hash.slice(1))) showTab(location.hash.slice(1));
 Promise.all([loadRealRows(true), loadEvents()]).then(() => { rebuild(); fitData(); });
 window.addEventListener('resize', layout);
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

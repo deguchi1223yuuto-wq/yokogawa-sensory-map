@@ -44,7 +44,7 @@ ol li{margin:0 0 4px}
 <body>
 <main>
 <a class="back" href="app.html">‹ 地図に戻る</a>
-<h1>横川 感覚マップ</h1>
+<h1>感覚マップ（横川・向洋）</h1>
 <p class="lead">横川（広島市西区）と向洋（府中町・広島市南区）の音・人混み・まぶしさ・においを、時間と場所で見られるようにする地図です。</p>
 
 <h2>何のための地図？</h2>
@@ -55,17 +55,23 @@ ol li{margin:0 0 4px}
 
 <h2>画面の使い方</h2>
 <div class="list">
-  <div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></span><div><b>地図</b><span>上で「横川・向洋」と「音・人混み・まぶしさ・におい」を切り替えます。下のつまみを動かすと時間が変わり、▶を押すと時間が流れます。つまみの下の色は、その地域の24時間の移り変わりです。「詳しく」を押すと、朝・昼・夕方・夜ごとの様子と、にぎやかな場所・静かな場所が出ます。色のついた場所を押すと、その場所の様子と最近の録音が出ます。右の「道路」ボタンで、道そのものに色を付ける表示に変わります。</span></div></div>
-  <div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></span><div><b>記録</b><span>位置を取り、15秒録音して、そのとき感じたことを選んで送ります。送った記録は、確認する人が承認すると地図に出ます。</span></div></div>
-  <div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><div><b>イベント</b><span>人が集まりやすい行事を、公開されている案内から集めて載せます。記録がある日は、その日といつもの同じ曜日・時間とを比べて「当日はどうだったか」を出します。来場者数は出どころがあるときだけ載せます。</span></div></div>
-  <div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></span><div><b>その他</b><span>本物のデータとデモ（作り物）の切り替え、地図の塗り方、端末ごとの音の補正などがあります。</span></div></div>
+<div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></span><div><b>地図</b><span>上で「横川・向洋」と「音・人混み・まぶしさ・におい」を切り替えます。下のつまみで時間を動かし、▶で時間が流れます。つまみの帯の色は、選んだ日の24時間の移り変わりです。「詳しく」で朝・昼・夕方・夜の様子と、にぎやかな場所・静かな場所が出ます。色のついた場所を押すと、その場所の様子と最新の録音が出ます。左の「道路」ボタンで、道そのものに色を付ける表示に変わります。</span></div></div>
+<div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><div><b>カレンダー</b><span>上の日付を押すとカレンダーが開きます。日ごとの下の色は、その日いちばん強くなる時間の目安です。イベントのある日には名前が出ます。日を選ぶと地図がその日の予測に変わり、イベントの会場には印と点線の円が出ます。</span></div></div>
+<div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></span><div><b>記録</b><span>地図の右下の赤いボタンです。位置を取り、15秒録音して、そのとき感じたことを選んで送ります。送った記録は、確認する人が承認すると地図に出ます。</span></div></div>
+<div class="item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></span><div><b>設定（右上の ⋯）</b><span>本物のデータとデモ（作り物）の切り替え、地図の塗り方、端末ごとの音の補正があります。</span></div></div>
+</div>
+
+<h2>予測について</h2>
+<div class="card">
+<p>選んだ日の様子は、これまでの記録（平日か土日か、何時か）と、その日のイベントから計算した目安です。イベントの日は、会場のまわりを「人も音も多め」として上乗せします。上乗せの強さと会場の位置は、いまは仮の値です。祝日はまだ平日として数えています。</p>
+<p>イベントは公開されている案内から集めています。来場者数は公表されているものが見つかったときだけ載せます。</p>
 </div>
 
 <h2>色の見方</h2>
 <div class="card">
-  <div class="scale"><i style="background:rgb(58,160,150)"></i><i style="background:rgb(140,196,92)"></i><i style="background:rgb(240,200,70)"></i><i style="background:rgb(236,136,58)"></i><i style="background:rgb(206,64,58)"></i></div>
-  <div class="scaleL"><span>静か・少ない・弱い</span><span>にぎやか・多い・強い</span></div>
-  <p style="margin-top:10px">色が薄いところは記録が少ないところです。その時間の記録がないときは、前後1〜2時間の記録から推しはかり、「近い時間から推定」と表示します。</p>
+<div class="scale"><i style="background:rgb(52,120,214)"></i><i style="background:rgb(238,166,40)"></i><i style="background:rgb(222,60,60)"></i></div>
+<div class="scaleL"><span>静か・少ない・弱い</span><span>ふつう</span><span>にぎやか・多い・強い</span></div>
+<p style="margin-top:10px">どの項目も、青・黄・赤の3色だけで表します。色が薄いところは記録が少ないところです。その時間の記録がないときは、前後1〜2時間の記録から推しはかります。</p>
 </div>
 
 <h2>記録するときのお願い</h2>
@@ -93,7 +99,7 @@ ol li{margin:0 0 4px}
 <h2>音の数字について</h2>
 <div class="card">
   <p>地図の音は「dBFS」という、スマホのマイクがそのまま出す値です。0に近いほど大きく、-70くらいはかなり静か、-40くらいはかなりにぎやかです。</p>
-  <p>機種によって同じ音でも数字が少し違います。騒音計や基準の端末と比べた差を「その他」の補正値に入れると、記録画面で推定のdBも見られます。</p>
+  <p>機種によって同じ音でも数字が少し違います。騒音計や基準の端末と比べた差を設定の補正値に入れると、記録画面で推定のdBも見られます。</p>
 </div>
 
 <h2>ホーム画面に置く</h2>
@@ -113,7 +119,7 @@ ol li{margin:0 0 4px}
 </div>
 
 <a class="cta" href="app.html">地図を開く</a>
-<p class="note" style="text-align:center;margin-top:12px">地図 © OpenStreetMap 協力者（読めないときは © CARTO）　道路の形 © OpenStreetMap 協力者（ODbL）</p>
+<p class="note" style="text-align:center;margin-top:12px">地図 © OpenStreetMap 協力者 © CARTO　道路の形 © OpenStreetMap 協力者（ODbL）</p>
 </main>
 </body>
 </html>

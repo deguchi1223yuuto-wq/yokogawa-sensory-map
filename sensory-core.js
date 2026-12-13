@@ -14,16 +14,11 @@
   function areaOf(lat, lng) { for (const k in AREAS) { const c = AREAS[k].center; if (distM(lat, lng, c[0], c[1]) <= AREA_RADIUS) return k; } return null; }
   const LAT = 0.00045, LNG = 0.00055; // 約50mのマス（データベースの snap_cell と同じ）
 
-  // 色：静か（青緑）→ にぎやか（赤）
-  const STOPS = [[0, [58, 160, 150]], [0.35, [140, 196, 92]], [0.6, [240, 200, 70]], [0.8, [236, 136, 58]], [1, [206, 64, 58]]];
-  function rgb(t) {
-    t = Math.max(0, Math.min(1, t));
-    for (let i = 1; i < STOPS.length; i++) {
-      const [a, ca] = STOPS[i - 1], [b, cb] = STOPS[i];
-      if (t <= b) { const k = (t - a) / (b - a); return ca.map((v, j) => Math.round(v + (cb[j] - v) * k)); }
-    }
-    return STOPS[STOPS.length - 1][1].slice();
-  }
+  // 色：どの項目も同じ3段階（静か・少ない＝青、ふつう＝黄、にぎやか・多い＝赤）。境目は word() と同じ
+  const LEVELS = [[52, 120, 214], [238, 166, 40], [222, 60, 60]];
+  const levelOf = t => t < .35 ? 0 : t < .65 ? 1 : 2;
+  const STOPS = [[0, LEVELS[0]], [0.5, LEVELS[1]], [1, LEVELS[2]]];
+  function rgb(t) { return LEVELS[levelOf(Math.max(0, Math.min(1, t)))].slice(); }
   const color = t => 'rgb(' + rgb(t).join(',') + ')';
   const clamp = v => Math.max(0, Math.min(1, v));
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,7 +33,7 @@
     smell: { name: 'におい', lo: '弱い', loNa: '弱い', hi: '強い', fmt: v => (1 + v * 2).toFixed(1) + ' / 3', words: ['弱い', 'ふつう', '強い'] }
   };
   const METRICS = Object.keys(M);
-  const word = (m, v) => M[m].words[v < .35 ? 0 : v < .65 ? 1 : 2];
+  const word = (m, v) => M[m].words[levelOf(v)];
 
   const TAG_GROUPS = [
     { label: '聞こえた音', tags: ['s_car', 's_train', 's_tram', 's_construction', 's_music', 's_voices', 's_birds', 's_quiet'] },
@@ -170,6 +165,42 @@
   function tagCounts(rows) {
     const m = new Map(); rows.forEach(r => (r.tags || []).forEach(t => m.set(t, (m.get(t) || 0) + 1)));
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }
+
+  // ===== 予測：曜日・時間・イベントを加味した、その日の様子の目安 =====
+  const dateOf = s => new Date(s + 'T00:00:00');
+  const dayTypeOfDate = s => dayType(dateOf(s).getDay());
+  function eventsOn(events, area, dateStr) { return (events || []).filter(e => (!area || e.area === area) && e.start <= dateStr && (e.end || e.start) >= dateStr); }
+  const eventSpan = e => (e.span && e.span.length === 2) ? e.span : [10, 21];
+  const eventActive = (e, hour) => { const sp = eventSpan(e); return hour >= sp[0] && hour <= sp[1]; };
+  // その日・その時間の点の値。イベントの会場のまわりは、記録がなくても目安の値を置く
+  function predictCells(model, metric, dateStr, hour, events, area) {
+    const day = dayTypeOfDate(dateStr);
+    const vals = model.cells.map(c => { const r = windowValue(c.acc, metric, day, hour); return { lat: c.lat, lng: c.lng, v: r.v, conf: r.conf }; });
+    const act = eventsOn(events, area, dateStr).filter(e => e.lat != null && eventActive(e, hour));
+    act.forEach(e => {
+      const tgt = (e.effect || {})[metric]; if (tgt == null) return;
+      const R = e.radius || 300;
+      vals.forEach(c => { const d = distM(c.lat, c.lng, e.lat, e.lng); if (d >= R) return; const w = 1 - d / R * .5;
+        if (c.v == null) { c.v = tgt; c.conf = .5 * w; } else if (tgt > c.v) c.v = c.v + (tgt - c.v) * w; c.ev = true; });
+      const ni = Math.ceil(R / 50);
+      for (let i = -ni; i <= ni; i++) for (let j = -ni; j <= ni; j++) {
+        const p = snap(e.lat + i * LAT, e.lng + j * LNG), d = distM(p.lat, p.lng, e.lat, e.lng);
+        if (d >= R || vals.some(c => Math.abs(c.lat - p.lat) < 1e-6 && Math.abs(c.lng - p.lng) < 1e-6)) continue;
+        vals.push({ lat: p.lat, lng: p.lng, v: tgt, conf: .2 + .3 * (1 - d / R), ev: true });
+      }
+    });
+    return vals;
+  }
+  function predictArea(model, metric, dateStr, hour, events, area) {
+    const vals = predictCells(model, metric, dateStr, hour, events, area);
+    let s = 0, w = 0; vals.forEach(c => { if (c.v != null) { s += c.v * c.conf; w += c.conf; } });
+    return w ? s / w : null;
+  }
+  // 1日の目安（10〜20時でいちばん強い時間の値）。カレンダーの色に使う
+  function predictDay(model, metric, dateStr, events, area) {
+    let best = null; for (let h = 10; h <= 20; h += 2) { const v = predictArea(model, metric, dateStr, h, events, area); if (v != null && (best == null || v > best)) best = v; }
+    return best;
   }
 
   // ===== デモ用の作り物データ（本物と同じ形の行を作る） =====
@@ -324,7 +355,7 @@
     return index;
   }
 
-  const api = { AREAS, AREA_RADIUS, areaOf, BANDS, bandValue, quietest, dayCompare, localDate, CENTER, LAT, LNG, STOPS, rgb, color, clamp, esc, M, METRICS, word, TAG_GROUPS, TAG_LABEL, snap, dayType, soundNorm, norm,
+  const api = { LEVELS, levelOf, predictCells, predictArea, predictDay, eventsOn, eventActive, eventSpan, dayTypeOfDate, distM, AREAS, AREA_RADIUS, areaOf, BANDS, bandValue, quietest, dayCompare, localDate, CENTER, LAT, LNG, STOPS, rgb, color, clamp, esc, M, METRICS, word, TAG_GROUPS, TAG_LABEL, snap, dayType, soundNorm, norm,
     buildModel, cellValue, spotValue, areaValue, spotDayAvg, nearestSpot, tagCounts, demoRows, DEMO_SPOTS, loadRoads, parseOverpass, buildSegments, colorSegments, roadBbox };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SensoryCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
