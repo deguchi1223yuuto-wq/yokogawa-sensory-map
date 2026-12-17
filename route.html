@@ -411,7 +411,7 @@ function drawBottom(){
     const unk = Math.round(r.unknownSurfaceRatio * 100);
     h = '<div class="rt"><b>約' + r.minutes + '分</b><span>' + fmtLen(r.len) + '・' + esc(to.name) + 'まで</span><button class="x" data-act="clear" aria-label="やめる">✕</button></div>'
       + '<div class="chips">' + chips.join('') + '</div>'
-      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。坂は国土地理院の標高からの目安で、路面の情報がまだない区間が' + unk + '%あります。</div>'
+      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。時間は時速' + (prof.speed * 3.6).toFixed(1) + 'kmで計算しています。坂は国土地理院の標高からの目安で、路面の情報がまだない区間が' + unk + '%あります。</div>'
       + '<div class="rbtns"><button data-act="prof">条件を変える</button><button data-act="report">この道を報告</button></div>';
   }
   $('bottomBody').innerHTML = h;
