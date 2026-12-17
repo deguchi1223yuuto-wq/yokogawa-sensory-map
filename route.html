@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css">
 <style>
 :root{
   --bg:#f4f4f2;--surface:#fff;--fill:#eeeeec;--text:#1c1f23;--sub:#6b7178;--faint:#9aa0a6;--sep:rgba(60,60,67,.14);
@@ -34,8 +34,7 @@ a{color:var(--accent)}
 .seg button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
 #map{position:fixed;inset:0;background:var(--fill)}
-.quiet-tiles{filter:grayscale(.3) contrast(.88) brightness(1.05)}
-.dark-quiet{filter:invert(.92) hue-rotate(180deg) saturate(.35) brightness(.95)}
+.mkw{width:0;height:0}
 
 .top{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:1000;display:flex;flex-direction:column;gap:6px}
 .search{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 10px}
@@ -126,11 +125,13 @@ a.rowlink{display:flex;justify-content:space-between;padding:12px 16px;color:inh
 .pin{transform:translate(-50%,-100%);width:26px;height:26px;border-radius:50% 50% 50% 0;rotate:-45deg;border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35)}
 .pin.to{background:#d6453d}.pin.from{background:#2a7fff}
 .me{width:14px;height:14px;border-radius:50%;background:#2a7fff;border:2px solid #fff;box-shadow:0 0 0 6px rgba(42,127,255,.2);transform:translate(-50%,-50%)}
-.leaflet-popup-content{margin:10px 12px;font:13px/1.4 inherit}
+.maplibregl-popup-content{padding:8px 12px;font:13px/1.4 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;border-radius:10px;background:var(--surface);color:var(--text)}
+.maplibregl-popup-tip{display:none}
 .pop button{display:block;width:100%;text-align:left;padding:7px 2px;color:var(--accent);font-weight:600}
 .pop button + button{border-top:.5px solid #ddd}
-.leaflet-control-attribution{font-size:9px!important;background:rgba(255,255,255,.55)!important}
-.leaflet-bottom.leaflet-right{bottom:var(--attr-b,120px)}
+.maplibregl-ctrl-attrib{font-size:10px}
+.maplibregl-ctrl-bottom-right{bottom:var(--attr-b,120px)}
+@media (prefers-color-scheme: dark){.maplibregl-ctrl-attrib{background:rgba(30,30,32,.7)!important;color:#aaa}.maplibregl-ctrl-attrib a{color:#ccc}.maplibregl-ctrl-attrib-button{filter:invert(1)}}
 .toast{position:fixed;left:50%;top:calc(120px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;transition:opacity .2s;z-index:3000;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
 .plan{margin:4px 0 10px;padding:0;list-style:none}.plan li{font-size:14px;line-height:1.55;padding:8px 0;border-bottom:1px solid var(--sep)}.plan li b{display:block;font-size:14px}
@@ -171,7 +172,8 @@ a.rowlink{display:flex;justify-content:space-between;padding:12px 16px;color:inh
 
 <script src="config.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="map-style.js?v=1"></script>
 <script src="sensory-core.js?v=3"></script>
 <script src="route-core.js?v=2"></script>
 <script>
@@ -193,20 +195,40 @@ let graph = null, stations = [], reports = [], sensoryModel = null, loadState = 
 let from = null, to = null, result = null, showSlopes = false, me = null, picking = null, sheetMode = null;
 
 // ===== 地図 =====
-const map = L.map('map', { zoomControl: false }).setView(AREAS[area].center, 16);
-let tiles = null, tileErr = 0;
-function addTiles(kind){
-  if (tiles) map.removeLayer(tiles);
-  const attr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 協力者';
-  tiles = kind === 'gsi'
-    ? L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { tileSize: 128, zoomOffset: 1, maxNativeZoom: 17, maxZoom: 20, className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>' + ' | 道の形 ' + attr + ' | 坂：国土地理院' })
-    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: attr + ' | 坂：国土地理院' });
-  tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'gsi') addTiles('osm'); });
-  tiles.addTo(map);
+// 背景は MapLibre で端末の中で描く地図（ベクター地図）。拡大しても線がなめらか。
+const toLL = ll => [ll[1], ll[0]];
+const map = new maplibregl.Map({
+  container: 'map', style: QuietMap.style(dark), center: toLL(AREAS[area].center), zoom: 15, maxZoom: 19.5, minZoom: 10,
+  attributionControl: false, dragRotate: false, pitchWithRotate: false, localIdeographFontFamily: '"Hiragino Sans","Noto Sans JP",sans-serif'
+});
+map.touchZoomRotate.disableRotation();
+map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '坂：国土地理院の標高' }), 'bottom-right');
+const EMPTY = { type: 'FeatureCollection', features: [] };
+let mapReady = false; const pendingGeo = {};
+function setGeo(id, fc){ if (mapReady) map.getSource(id).setData(fc); else pendingGeo[id] = fc; }
+map.on('load', () => {
+  ['slopes', 'route', 'routeLink'].forEach(id => map.addSource(id, { type: 'geojson', data: pendingGeo[id] || EMPTY }));
+  const round = { 'line-join': 'round', 'line-cap': 'round' };
+  map.addLayer({ id: 'slopes', type: 'line', source: 'slopes', layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2, 18, 7], 'line-opacity': .85 } });
+  map.addLayer({ id: 'routeLink', type: 'line', source: 'routeLink', layout: round, paint: { 'line-color': '#8a8f96', 'line-width': 3, 'line-dasharray': [.6, 2] } });
+  map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: round, paint: { 'line-color': dark ? '#0b0c0e' : '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 7, 18, 15] } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['!=', ['get', 'dash'], 1], layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 4, 18, 9] } });
+  map.addLayer({ id: 'route-ev', type: 'line', source: 'route', filter: ['==', ['get', 'dash'], 1], layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 4, 18, 9], 'line-dasharray': [.3, 1.5] } });
+  mapReady = true;
+  Object.keys(pendingGeo).forEach(id => map.getSource(id).setData(pendingGeo[id]));
+});
+// 地図の上に置くHTMLの印
+function marker(ll, html, onClick){
+  const el = document.createElement('div'); el.className = 'mkw'; el.innerHTML = html;
+  if (onClick) { el.style.cursor = 'pointer'; el.addEventListener('click', ev => { ev.stopPropagation(); onClick(); }); }
+  else el.style.pointerEvents = 'none';
+  return new maplibregl.Marker({ element: el, anchor: 'top-left' }).setLngLat(toLL(ll)).addTo(map);
 }
-addTiles('gsi');
-const slopeLayer = L.layerGroup().addTo(map), routeLayer = L.layerGroup().addTo(map), markLayer = L.layerGroup().addTo(map), pinLayer = L.layerGroup().addTo(map);
-const canvasR = L.canvas({ padding: .3 });
+const group = () => { const list = []; return { add: m => (list.push(m), m), clear(){ list.forEach(m => m.remove()); list.length = 0; } }; };
+const markLayer = group(), pinLayer = group();
+let popup = null;
+function showPopup(ll, content){ if (popup) popup.remove(); popup = new maplibregl.Popup({ closeButton: false, offset: 10, maxWidth: '240px' }).setLngLat(toLL(ll)); if (typeof content === 'string') popup.setHTML(content); else popup.setDOMContent(content); popup.addTo(map); return popup; }
+const lineFeat = (coords, props) => ({ type: 'Feature', properties: props || {}, geometry: { type: 'LineString', coordinates: coords.map(toLL) } });
 
 // ===== データの読み込み =====
 const IDB = {
@@ -315,70 +337,71 @@ function ctxFor(){
 
 // ===== 道を選ぶ =====
 function runRoute(){
-  result = null; routeLayer.clearLayers();
+  result = null; setGeo('route', EMPTY); setGeo('routeLink', EMPTY);
   if (!to) { drawBottom(); return; }
   if (!from) { drawBottom(); return; }
   if (!graph) { drawBottom(); return; }
   result = RC.route(graph, from.ll, to.ll, prof, ctxFor());
   if (!result.error) {
-    const lines = [];
-    // ふちどり
-    result.segs.forEach(s => L.polyline([s.a, s.b], { renderer: canvasR, color: dark ? '#000' : '#fff', weight: 10, opacity: .9, interactive: false }).addTo(routeLayer));
+    // 同じ色が続くところは1本の線にまとめる（つなぎ目が出ないように）
+    const base = getComputedStyle(document.documentElement).getPropertyValue('--route').trim() || '#1f5fbf';
+    const feats = []; let cur = null;
     result.segs.forEach(s => {
-      const steps = s.tags.highway === 'steps';
-      const col = steps ? LV[2] : s.level == null || s.level === 0 ? getComputedStyle(document.documentElement).getPropertyValue('--route').trim() : LV[s.level];
-      L.polyline([s.a, s.b], { renderer: canvasR, color: col, weight: 6, opacity: 1, dashArray: s.tags.highway === 'elevator' ? '2 6' : null, interactive: false }).addTo(routeLayer);
-      lines.push(s.a, s.b);
+      const color = s.tags.highway === 'steps' ? LV[2] : s.level == null || s.level === 0 ? base : LV[s.level];
+      const dash = s.tags.highway === 'elevator' ? 1 : 0;
+      if (cur && cur.color === color && cur.dash === dash && RC.dist(cur.pts[cur.pts.length - 1], s.a) < .5) cur.pts.push(s.b);
+      else { cur = { color, dash, pts: [s.a, s.b] }; feats.push(cur); }
     });
-    L.polyline([from.ll, result.segs.length ? result.segs[0].a : to.ll], { color: '#888', weight: 3, dashArray: '3 6', interactive: false }).addTo(routeLayer);
-    L.polyline([result.segs.length ? result.segs[result.segs.length - 1].b : from.ll, to.ll], { color: '#888', weight: 3, dashArray: '3 6', interactive: false }).addTo(routeLayer);
-    if (lines.length) map.fitBounds(L.latLngBounds(lines.concat([from.ll, to.ll])), { paddingTopLeft: [30, 130], paddingBottomRight: [30, 230], maxZoom: 18 });
+    setGeo('route', { type: 'FeatureCollection', features: feats.map(f => lineFeat(f.pts, { color: f.color, dash: f.dash })) });
+    const first = result.segs.length ? result.segs[0].a : to.ll, last = result.segs.length ? result.segs[result.segs.length - 1].b : from.ll;
+    setGeo('routeLink', { type: 'FeatureCollection', features: [lineFeat([from.ll, first]), lineFeat([last, to.ll])] });
+    const pts = result.segs.flatMap(s => [s.a, s.b]).concat([from.ll, to.ll]);
+    if (pts.length) {
+      const b = new maplibregl.LngLatBounds(); pts.forEach(p => b.extend(toLL(p)));
+      map.fitBounds(b, { padding: { top: 140, bottom: ($('bottom').offsetHeight || 200) + 30, left: 40, right: 40 }, maxZoom: 17, duration: 600 });
+    }
   }
   drawPins(); drawBottom();
 }
 function drawPins(){
-  pinLayer.clearLayers();
-  if (to) L.marker(to.ll, { icon: L.divIcon({ className: '', html: '<div class="pin to"></div>', iconSize: null }), interactive: false }).addTo(pinLayer);
-  if (from && from.kind !== 'me') L.marker(from.ll, { icon: L.divIcon({ className: '', html: '<div class="pin from"></div>', iconSize: null }), interactive: false }).addTo(pinLayer);
+  pinLayer.clear();
+  if (to) pinLayer.add(marker(to.ll, '<div class="pin to"></div>'));
+  if (from && from.kind !== 'me') pinLayer.add(marker(from.ll, '<div class="pin from"></div>'));
 }
 
 // ===== 地図の印 =====
 function drawMarks(){
-  markLayer.clearLayers();
+  markLayer.clear();
   const z = map.getZoom();
-  stations.filter(s => s.area === area).forEach(s => {
-    L.marker([s.lat, s.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="stpin"><i style="background:' + LV[s.level] + '"></i>' + esc(s.name) + '</div>' }), zIndexOffset: 500 })
-      .on('click', ev => { L.DomEvent.stopPropagation(ev); openStation(s); }).addTo(markLayer);
-  });
-  reports.forEach(r => {
-    const k = REP[r.kind] || REP.other;
-    L.marker([r.lat, r.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk rep">' + esc(k.short) + '</div>' }) })
-      .on('click', ev => { L.DomEvent.stopPropagation(ev); openReport(r); }).addTo(markLayer);
-  });
-  if (!graph || z < 16) return;
+  stations.filter(s => s.area === area).forEach(s => markLayer.add(marker([s.lat, s.lng], '<div class="stpin"><i style="background:' + LV[s.level] + '"></i>' + esc(s.name) + '</div>', () => openStation(s))));
+  reports.forEach(r => { const k = REP[r.kind] || REP.other; markLayer.add(marker([r.lat, r.lng], '<div class="mk rep">' + esc(k.short) + '</div>', () => openReport(r))); });
+  if (!graph || z < 15) return;
   // 階段とエレベーターの印は、近づいたときだけ（遠くからだと地図が埋まるので）
-  if (z >= 17) {
+  if (z >= 16) {
     const seen = new Set();
     graph.edges.forEach(e => { if (e.tags.highway !== 'steps' || seen.has(e.way)) return; seen.add(e.way); const a = graph.nodes.get(e.a);
-      L.marker([a.lat, a.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk st">階段</div>' }), interactive: false }).addTo(markLayer); });
+      markLayer.add(marker([a.lat, a.lng], '<div class="mk st">階段</div>')); });
+    graph.nodes.forEach(n => { if (n.tags && n.tags.highway === 'elevator') markLayer.add(marker([n.lat, n.lng], '<div class="mk ev">EV</div>')); });
   }
-  if (z >= 17) graph.nodes.forEach(n => { if (n.tags && n.tags.highway === 'elevator') L.marker([n.lat, n.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk ev">EV</div>' }), interactive: false }).addTo(markLayer); });
   graph.pois.forEach(p => {
     const t = p.tags;
-    if (t.highway === 'elevator') { if (z >= 17) L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk ev">EV</div>' }), interactive: false }).addTo(markLayer); }
-    else if (t.amenity === 'toilets' && (t.wheelchair === 'yes' || t.wheelchair === 'limited')) L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk wc">WC</div>' }) }).bindPopup('車椅子で使えるトイレ' + (t.wheelchair === 'limited' ? '（一部）' : '') + (t.name ? '<br>' + esc(t.name) : '')).addTo(markLayer);
+    if (t.highway === 'elevator') { if (z >= 16) markLayer.add(marker([p.lat, p.lng], '<div class="mk ev">EV</div>')); }
+    else if (t.amenity === 'toilets' && (t.wheelchair === 'yes' || t.wheelchair === 'limited'))
+      markLayer.add(marker([p.lat, p.lng], '<div class="mk wc">WC</div>', () => showPopup([p.lat, p.lng], '車椅子で使えるトイレ' + (t.wheelchair === 'limited' ? '（一部）' : '') + (t.name ? '<br>' + esc(t.name) : ''))));
   });
 }
-map.on('zoomend', drawMarks);
+let lastZ = null;
+map.on('zoomend', () => { const z = Math.floor(map.getZoom()); if (z !== lastZ) { lastZ = z; drawMarks(); } });
 function drawSlopes(){
-  slopeLayer.clearLayers();
-  if (!showSlopes || !graph) return;
+  if (!showSlopes || !graph) { setGeo('slopes', EMPTY); return; }
+  const feats = [];
   graph.edges.forEach(e => {
     const lv = RC.gradeLevel(e.grade, prof.slopeOk < 99 ? prof : RC.PROFILES.wheelchair);
     if (lv == null || lv === 0) return;
     const a = graph.nodes.get(e.a), b = graph.nodes.get(e.b);
-    L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { renderer: canvasR, color: LV[lv], weight: 5, opacity: .85, interactive: false }).addTo(slopeLayer);
+    feats.push(lineFeat([[a.lat, a.lng], [b.lat, b.lng]], { color: LV[lv] }));
   });
+  setGeo('slopes', { type: 'FeatureCollection', features: feats });
 }
 $('slopeBtn').addEventListener('click', () => {
   showSlopes = !showSlopes; $('slopeBtn').classList.toggle('on', showSlopes); drawSlopes();
@@ -421,7 +444,7 @@ function drawBottom(){
 }
 function act(a){
   if (a === 'reload') { IDB.set('graph.v1.' + area, null); loadArea(area); }
-  if (a === 'clear') { to = null; result = null; routeLayer.clearLayers(); drawPins(); drawBottom(); $('q').value = ''; }
+  if (a === 'clear') { to = null; result = null; setGeo('route', EMPTY); setGeo('routeLink', EMPTY); drawPins(); drawBottom(); $('q').value = ''; }
   if (a === 'prof') openSheet('prof');
   if (a === 'report') startPick('report');
 }
@@ -466,7 +489,7 @@ async function search(){
   }
 }
 function bindRes(list){ $('results').querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { const r = list[+b.dataset.i]; $('q').value = r.name; $('results').classList.remove('on'); $('q').blur(); setTo(r.name, r.ll); })); }
-function setTo(name, ll){ to = { name, ll }; ensureFrom(); runRoute(); if (!graph) map.setView(ll, 17); }
+function setTo(name, ll){ to = { name, ll }; ensureFrom(); runRoute(); if (!graph) map.easeTo({ center: toLL(ll), zoom: 16 }); }
 
 // ===== 出発地 =====
 function ensureFrom(){
@@ -482,23 +505,24 @@ function useMyLocation(then){
   toast('現在地を取得中…');
   navigator.geolocation.getCurrentPosition(p => {
     me = [p.coords.latitude, p.coords.longitude];
-    if (meMarker) meMarker.setLatLng(me); else meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: null }), interactive: false }).addTo(map);
+    if (meMarker) meMarker.setLngLat(toLL(me)); else meMarker = marker(me, '<div class="me"></div>');
     const a = SC.areaOf(me[0], me[1]); if (a && a !== area) setArea(a);
     if (then) then();
   }, () => toast('位置を取れませんでした（設定で位置情報の許可を確認してください）'), { enableHighAccuracy: true, timeout: 12000 });
 }
 let meMarker = null;
-$('locate').addEventListener('click', () => useMyLocation(() => map.setView(me, 17)));
+$('locate').addEventListener('click', () => useMyLocation(() => map.easeTo({ center: toLL(me), zoom: 16 })));
 
 // ===== 地図を押したとき =====
 map.on('click', e => {
   if (picking) return;
-  const ll = [e.latlng.lat, e.latlng.lng];
+  const t = e.originalEvent && e.originalEvent.target; if (t && t.closest && t.closest('.mkw')) return;
+  const ll = [e.lngLat.lat, e.lngLat.lng];
   const div = document.createElement('div'); div.className = 'pop';
   div.innerHTML = '<button data-a="to">ここへ行く</button><button data-a="from">ここから出発</button><button data-a="rep">ここを報告</button>';
-  const pop = L.popup({ closeButton: false }).setLatLng(e.latlng).setContent(div).openOn(map);
+  const pop = showPopup(ll, div);
   div.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-    map.closePopup(pop);
+    pop.remove();
     if (b.dataset.a === 'to') setTo('選んだ場所', ll);
     if (b.dataset.a === 'from') { from = { kind: 'map', name: '選んだ場所', ll }; $('fromTxt').textContent = from.name; runRoute(); drawPins(); }
     if (b.dataset.a === 'rep') openReportSheet(ll);
@@ -569,7 +593,7 @@ function drawSheet(data){
       + '<li><b>OpenStreetMapに書く</b>集めた段差や路面をOpenStreetMapにも入れると、この地図にも、ほかの地図アプリにも出ます。</li>'
       + '<li><b>駅の案内を見直す</b>駅の情報は公式の案内から写しているので、ときどき確かめ直します。</li></ul>'
       + '<a class="rowlink" href="app.html">音・人混みの地図 <span>›</span></a><a class="rowlink" href="about.html">感覚マップについて <span>›</span></a><a class="rowlink" href="reports-admin.html">報告の確認（管理者だけ）<span>›</span></a>'
-      + '<div class="src">地図：国土地理院（地理院タイル）。道の形 © OpenStreetMap 協力者。標高：国土地理院。駅：らくらくおでかけネット。</div>';
+      + '<div class="src">地図：OpenFreeMap、© OpenMapTiles、© OpenStreetMap 協力者。標高：国土地理院。駅：らくらくおでかけネット。</div>';
   }
   const b = $('sheetBody'); b.innerHTML = h;
   b.querySelectorAll('[data-close]').forEach(x => x.addEventListener('click', closeSheet));
@@ -600,7 +624,7 @@ function openStation(s){ if (s) openSheet('station', s); }
 function openReport(r){ openSheet('report', r); }
 function openReportSheet(ll){
   repDraft = { ll, kind: null, place: '', note: '' };
-  L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mk rep">ここ</div>', iconSize: null }), interactive: false }).addTo(pinLayer);
+  pinLayer.add(marker(ll, '<div class="mk rep">ここ</div>'));
   openSheet('newrep');
 }
 async function sendReport(){
@@ -622,9 +646,9 @@ function drawProf(){ $('profTxt').textContent = profKeys ? prof.name : '条件�
 function setArea(a){
   if (a === area && graph) return;
   area = a; localStorage.setItem('ysm.area', a); graph = null; to = null; from = null; result = null; sensoryModel = null;
-  routeLayer.clearLayers(); slopeLayer.clearLayers(); pinLayer.clearLayers(); $('fromTxt').textContent = '現在地';
+  setGeo('route', EMPTY); setGeo('routeLink', EMPTY); setGeo('slopes', EMPTY); pinLayer.clear(); $('fromTxt').textContent = '現在地';
   document.querySelectorAll('#areaSeg button').forEach(b => b.classList.toggle('on', b.dataset.a === a));
-  map.setView(AREAS[a].center, 16); drawMarks(); loadArea(a); loadSensory();
+  map.jumpTo({ center: toLL(AREAS[a].center), zoom: 15 }); drawMarks(); loadArea(a); loadSensory();
 }
 document.querySelectorAll('#areaSeg button').forEach(b => b.addEventListener('click', () => setArea(b.dataset.a)));
 

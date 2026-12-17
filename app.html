@@ -15,6 +15,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="感覚マップ">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css">
 <style>
 :root{
   --bg:#f4f4f2;--surface:#ffffff;--fill:#eeeeec;--text:#1c1f23;--sub:#6b7178;--faint:#9aa0a6;--sep:rgba(60,60,67,.14);
@@ -251,6 +252,9 @@ audio{width:100%;height:36px;margin-top:8px}
 <script src="config.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+<script src="map-style.js?v=1"></script>
 <script src="sensory-core.js?v=3"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -308,19 +312,27 @@ function rebuild(){
   refresh();
 }
 
-// ===== 地図（静かな地図：地理院タイルの淡色地図。読めないときは OpenStreetMap） =====
+// ===== 地図（静かな地図：OpenFreeMap のベクター地図を MapLibre で描く。描けない端末では地理院タイル） =====
 const map = L.map('map', { zoomControl: false }).setView(AREAS[area].center, 16);
 let tileErr = 0, tiles = null;
+function canVector(){
+  try { if (!window.maplibregl || !L.maplibreGL || !window.QuietMap) return false; const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }
+}
 function addTiles(kind){
   if (tiles) map.removeLayer(tiles);
   const attr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 協力者';
+  if (kind === 'vector') {
+    tiles = L.maplibreGL({ style: QuietMap.style(dark), attribution: QuietMap.attribution, interactive: false, localIdeographFontFamily: '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",Meiryo,sans-serif' });
+    tiles.addTo(map);
+    return;
+  }
   tiles = kind === 'gsi'
     ? L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { maxNativeZoom: 18, maxZoom: 20, className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>' + ' | 道路の形 ' + attr })
     : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: attr });
   tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'gsi') { addTiles('osm'); toast('地図の絵を別の配信元に切り替えました'); } });
   tiles.addTo(map);
 }
-addTiles('gsi');
+addTiles(canVector() ? 'vector' : 'gsi');
 
 // 面：記録のある点のまわりを、3段階の色で塗る
 const Field = L.GridLayer.extend({
@@ -517,7 +529,7 @@ function drawSheet(){
       + (deferredInstall ? '<button class="row" id="installBtn" style="width:100%;text-align:left"><span class="lbl">ホーム画面に置く</span></button>' : '')
       + '<a class="row" href="about.html"><span class="lbl">使い方とこの企画について</span>›</a>'
       + '<a class="row" href="admin.html"><span class="lbl">承認画面<small>管理者だけ</small></span>›</a>'
-      + '<div class="note">地図：国土地理院（地理院タイル）。道の形 © OpenStreetMap 協力者。道路の形 © OpenStreetMap 協力者（ODbL）。</div><div class="pad-b"></div>';
+      + '<div class="note">地図：OpenFreeMap、© OpenMapTiles、© OpenStreetMap 協力者（ODbL）。描けない端末では国土地理院の地理院タイルを使います。</div><div class="pad-b"></div>';
   }
   const b = $('sheetBody'); b.innerHTML = html;
   b.querySelectorAll('[data-close]').forEach(x => x.addEventListener('click', closeSheet));
