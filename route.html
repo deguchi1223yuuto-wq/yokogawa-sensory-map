@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>道しるべマップ（横川・向洋）</title>
+<meta name="description" content="車椅子やベビーカーでも通りやすい道を、坂・階段・駅の情報から選ぶ地図（横川・向洋）">
+<meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --bg:#f4f4f2;--surface:#fff;--fill:#eeeeec;--text:#1c1f23;--sub:#6b7178;--faint:#9aa0a6;--sep:rgba(60,60,67,.14);
+  --accent:#2f6f6a;--accent-soft:rgba(47,111,106,.12);--bar:rgba(255,255,255,.95);--warn:#a8691f;--warn-soft:rgba(201,154,58,.18);
+  --lv0:rgb(52,120,214);--lv1:rgb(238,166,40);--lv2:rgb(222,60,60);--route:#1f5fbf;--rep:#c8602a;--r:10px;--r-s:7px;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#111214;--surface:#1c1d20;--fill:#2a2b2f;--text:#ecebe6;--sub:#9fa4aa;--faint:#6d7278;--sep:rgba(235,235,245,.12);
+  --accent:#7cc4bb;--accent-soft:rgba(124,196,187,.16);--bar:rgba(28,29,32,.95);--warn:#e0b25c;--warn-soft:rgba(224,178,92,.16);--route:#6aa5ff;
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:none;padding:0}
+input,textarea{font:inherit;color:var(--text)}
+a{color:var(--accent)}
+.card{background:var(--bar);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:var(--r);box-shadow:0 1px 8px rgba(0,0,0,.15)}
+.seg{display:flex;background:var(--fill);border-radius:var(--r-s);padding:2px;gap:2px}
+.seg button{flex:1;border-radius:6px;padding:5px 6px;font-size:13px;color:var(--sub);white-space:nowrap}
+.seg button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
+#map{position:fixed;inset:0;background:var(--fill)}
+.quiet-tiles{filter:saturate(.55) brightness(1.03)}
+.dark-quiet{filter:saturate(.4) brightness(1.1)}
+
+.top{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:1000;display:flex;flex-direction:column;gap:6px}
+.search{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 10px}
+.search svg{flex:none;color:var(--sub)}
+.search input{flex:1;min-width:0;border:none;background:transparent;outline:none;font-size:16px;padding:7px 0}
+.profbtn{flex:none;display:flex;align-items:center;gap:4px;height:34px;padding:0 10px;border-radius:var(--r-s);background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:13px;max-width:44%;overflow:hidden;white-space:nowrap}
+.row2{display:flex;gap:6px;align-items:center}
+.from{flex:1;min-width:0;display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:13px;text-align:left}
+.from b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.from span{color:var(--sub);flex:none}
+.row2 .seg{flex:none;width:112px;padding:3px}
+.results{max-height:46vh;overflow:auto;display:none}
+.results.on{display:block}
+.res{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 12px}
+.res + .res{border-top:.5px solid var(--sep)}
+.res .t{flex:1;min-width:0}
+.res .t small{display:block;color:var(--sub);font-size:12px}
+.res .k{font-size:11px;color:var(--sub);white-space:nowrap}
+
+.side{position:fixed;left:8px;z-index:1000;display:flex;flex-direction:column;gap:6px}
+.mapbtn{width:42px;height:42px;border-radius:var(--r);color:var(--accent);display:grid;place-items:center;font-size:11px;font-weight:700}
+.mapbtn.on{background:var(--accent);color:#fff}
+.fab{position:fixed;right:12px;z-index:1000;height:52px;padding:0 16px;border-radius:26px;background:var(--rep);color:#fff;display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;box-shadow:0 3px 12px rgba(0,0,0,.3)}
+
+.bottom{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:1000;padding:12px 14px}
+.hint{font-size:14px;color:var(--sub)}
+.hint b{color:var(--text)}
+.prog{height:4px;border-radius:2px;background:var(--fill);margin-top:8px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.rt{display:flex;align-items:baseline;gap:8px}
+.rt b{font-size:20px}
+.rt span{color:var(--sub);font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt .x{width:28px;height:28px;border-radius:50%;background:var(--fill);color:var(--sub);display:grid;place-items:center;flex:none;align-self:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:4px 8px;border-radius:6px;background:var(--fill)}
+.chip.bad{background:rgba(222,60,60,.14);color:#b8352f}
+.chip.mid{background:var(--warn-soft);color:var(--warn)}
+@media (prefers-color-scheme: dark){.chip.bad{color:#ff8a80}}
+.rnote{font-size:12px;color:var(--faint);margin-top:6px}
+.rbtns{display:flex;gap:8px;margin-top:10px}
+.rbtns button{flex:1;padding:9px;border-radius:var(--r-s);background:var(--fill);font-weight:600;font-size:13px;color:var(--accent)}
+
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:1500;background:var(--surface);border-radius:14px 14px 0 0;box-shadow:0 -2px 16px rgba(0,0,0,.2);max-height:80%;overflow:auto;transform:translateY(105%);transition:transform .22s;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.sheet.on{transform:none}
+.ph{display:flex;align-items:center;gap:10px;padding:14px 16px 8px}
+.ph b{flex:1;font-size:18px}
+.close{width:30px;height:30px;border-radius:50%;background:var(--fill);color:var(--sub);display:grid;place-items:center;flex:none}
+.lead{font-size:13px;color:var(--sub);padding:0 16px 8px}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 16px}
+.opt + .opt{border-top:.5px solid var(--sep)}
+.opt .box{width:22px;height:22px;border-radius:6px;border:2px solid var(--sep);flex:none;display:grid;place-items:center;color:#fff;font-size:14px}
+.opt.on .box{background:var(--accent);border-color:var(--accent)}
+.opt .t{flex:1}
+.opt .t small{display:block;font-size:12px;color:var(--sub)}
+.sec{font-size:12px;color:var(--sub);padding:14px 16px 6px}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:6px 10px;padding:0 16px;font-size:14px}
+.kv dt{color:var(--sub)}
+.kv dd{margin:0}
+.warnline{margin:10px 16px 0;background:var(--warn-soft);border-radius:var(--r-s);padding:8px 10px;font-size:13px}
+.src{font-size:12px;color:var(--faint);padding:10px 16px 0}
+.cta{display:block;margin:14px 16px 0;width:calc(100% - 32px);padding:13px;border-radius:var(--r);background:var(--accent);color:#fff;font-weight:700;font-size:16px;text-align:center}
+.cta:disabled{opacity:.4}
+.cta.sub{background:var(--fill);color:var(--accent)}
+.kinds{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px}
+.kinds button{font-size:13px;border-radius:6px;padding:7px 10px;background:var(--fill);color:var(--sub)}
+.kinds button.on{background:var(--rep);color:#fff}
+.field{padding:8px 16px 0}
+.field input,.field textarea{width:100%;border:none;background:var(--fill);border-radius:var(--r-s);padding:9px 10px;outline:none;resize:none}
+.fine{font-size:12px;color:var(--faint);padding:8px 16px 0}
+.cov{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:0 16px;font-size:14px}
+.cov span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+a.rowlink{display:flex;justify-content:space-between;padding:12px 16px;color:inherit;text-decoration:none;border-top:.5px solid var(--sep)}
+
+.crosshair{position:fixed;left:50%;top:50%;z-index:1100;width:34px;height:34px;margin:-34px 0 0 -17px;pointer-events:none;display:none}
+.crosshair.on{display:block}
+.pickbar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:1200;padding:12px 14px;display:none}
+.pickbar.on{display:block}
+.pickbar p{margin:0 0 8px;font-size:14px}
+.pickbar .rbtns{margin:0}
+
+.mk{transform:translate(-50%,-50%);display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:5px;font-size:10px;font-weight:700;color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);border:1.5px solid #fff;white-space:nowrap}
+.mk.st{background:var(--lv2)}
+.mk.ev{background:var(--lv0)}
+.mk.wc{background:#4b6b8a}
+.mk.rep{background:var(--rep)}
+.stpin{transform:translate(-50%,-100%);display:inline-flex;align-items:center;gap:5px;background:var(--text);color:var(--surface);border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.stpin i{width:9px;height:9px;border-radius:50%}
+.pin{transform:translate(-50%,-100%);width:26px;height:26px;border-radius:50% 50% 50% 0;rotate:-45deg;border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35)}
+.pin.to{background:#d6453d}.pin.from{background:#2a7fff}
+.me{width:14px;height:14px;border-radius:50%;background:#2a7fff;border:2px solid #fff;box-shadow:0 0 0 6px rgba(42,127,255,.2);transform:translate(-50%,-50%)}
+.leaflet-popup-content{margin:10px 12px;font:13px/1.4 inherit}
+.pop button{display:block;width:100%;text-align:left;padding:7px 2px;color:var(--accent);font-weight:600}
+.pop button + button{border-top:.5px solid #ddd}
+.leaflet-control-attribution{font-size:9px!important;background:rgba(255,255,255,.55)!important}
+.leaflet-bottom.leaflet-right{bottom:var(--attr-b,120px)}
+.toast{position:fixed;left:50%;top:calc(120px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;transition:opacity .2s;z-index:3000;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.plan{margin:4px 0 10px;padding:0;list-style:none}.plan li{font-size:14px;line-height:1.55;padding:8px 0;border-bottom:1px solid var(--sep)}.plan li b{display:block;font-size:14px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="top">
+  <div class="card">
+    <div class="search">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="q" type="search" placeholder="どこへ行く？" autocomplete="off" enterkeyhint="search" aria-label="行き先を探す">
+      <button class="profbtn" id="profBtn" aria-label="自分の条件"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0116 0z"/></svg><span id="profTxt">条件</span></button>
+    </div>
+    <div class="results" id="results"></div>
+  </div>
+  <div class="row2">
+    <button class="card from" id="fromBtn"><span>出発</span><b id="fromTxt">現在地</b></button>
+    <div class="card seg" id="areaSeg"><button data-a="yokogawa">横川</button><button data-a="mukainada">向洋</button></div>
+  </div>
+</div>
+
+<div class="side" id="side">
+  <button class="card mapbtn" id="locate" aria-label="現在地"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l7.5 2.9L13.4 21z"/></svg></button>
+  <button class="card mapbtn" id="slopeBtn" aria-label="坂を色で表示">坂</button>
+  <button class="card mapbtn" id="infoBtn" aria-label="この地図について">i</button>
+</div>
+<button class="fab" id="repFab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M12 19v2"/><circle cx="12" cy="12" r="10" fill="none"/></svg>報告</button>
+
+<div class="card bottom" id="bottom"><div id="bottomBody"></div></div>
+
+<svg class="crosshair" id="cross" viewBox="0 0 34 34"><path d="M17 33C17 33 4 20 4 12a13 13 0 0126 0c0 8-13 21-13 21z" fill="#c8602a" stroke="#fff" stroke-width="2"/><circle cx="17" cy="12" r="4" fill="#fff"/></svg>
+<div class="card pickbar" id="pickbar"><p id="pickTxt">地図を動かして、場所を真ん中に合わせてください</p><div class="rbtns"><button id="pickCancel">やめる</button><button id="pickOk" style="background:var(--accent);color:#fff">ここにする</button></div></div>
+
+<div class="sheet" id="sheet"><div id="sheetBody"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="config.js?v=3"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="sensory-core.js?v=3"></script>
+<script src="route-core.js?v=1"></script>
+<script>
+const $ = id => document.getElementById(id);
+const RC = window.RouteCore, SC = window.SensoryCore;
+const esc = SC.esc, AREAS = SC.AREAS;
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const params = new URLSearchParams(location.search);
+const LV = ['rgb(52,120,214)', 'rgb(238,166,40)', 'rgb(222,60,60)'];
+function toast(t){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2600); }
+const cfg = window.SENSORY_CONFIG || {};
+const sb = (window.supabase && cfg.supabaseUrl) ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+
+// ===== 状態 =====
+let area = params.get('area') || localStorage.getItem('ysm.area') || 'yokogawa'; if (!AREAS[area]) area = 'yokogawa';
+let profKeys = JSON.parse(localStorage.getItem('ysm.profile') || 'null');
+let prof = RC.mergeProfiles(profKeys || []);
+let graph = null, stations = [], reports = [], sensoryModel = null, loadState = 'idle', loadMsg = '', loadPct = 0;
+let from = null, to = null, result = null, showSlopes = false, me = null, picking = null, sheetMode = null;
+
+// ===== 地図 =====
+const map = L.map('map', { zoomControl: false }).setView(AREAS[area].center, 16);
+let tiles = null, tileErr = 0;
+function addTiles(kind){
+  if (tiles) map.removeLayer(tiles);
+  const attr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 協力者';
+  tiles = kind === 'carto'
+    ? L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/' + (dark ? 'dark_all' : 'voyager') + '/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: attr + ' &copy; CARTO | 坂：<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>' })
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'quiet-tiles', attribution: attr + ' | 坂：国土地理院' });
+  tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'carto') addTiles('osm'); });
+  tiles.addTo(map);
+}
+addTiles('carto');
+const slopeLayer = L.layerGroup().addTo(map), routeLayer = L.layerGroup().addTo(map), markLayer = L.layerGroup().addTo(map), pinLayer = L.layerGroup().addTo(map);
+const canvasR = L.canvas({ padding: .3 });
+
+// ===== データの読み込み =====
+const IDB = {
+  db: null,
+  open(){ return this.db || (this.db = new Promise((ok, ng) => { const r = indexedDB.open('ysm-route', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); })); },
+  async get(k){ try { const db = await this.open(); return await new Promise(ok => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); }); } catch (e) { return null; } },
+  async set(k, v){ try { const db = await this.open(); db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) { /* 保存できなくても続ける */ } }
+};
+async function loadDemTile(url){
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(bmp, 0, 0);
+  return ctx.getImageData(0, 0, 256, 256).data;
+}
+function setLoad(state, msg, pct){ loadState = state; loadMsg = msg || ''; if (pct != null) loadPct = pct; drawBottom(); }
+async function loadArea(a){
+  setLoad('loading', '道の形を読み込んでいます…', .1);
+  const key = 'graph.v1.' + a; let json = null;
+  const cached = await IDB.get(key);
+  if (cached && Date.now() - cached.t < 14 * 864e5) json = cached.json;
+  if (!json) {
+    try { json = await RC.overpass(RC.graphQuery(RC.bboxOf(AREAS[a].center, 1800))); IDB.set(key, { t: Date.now(), json }); }
+    catch (e) { if (a === area) setLoad('error', '道の形を読み込めませんでした（' + (e.message || e) + '）。少し待って「読み込み直す」を押してください'); return; }
+  }
+  if (a !== area) return;
+  const g = RC.buildGraph(json);
+  setLoad('loading', '坂を計算しています…', .4);
+  try { await RC.computeGrades(g, RC.makeDemSampler(loadDemTile), p => setLoad('loading', '坂を計算しています…', .4 + p * .55)); }
+  catch (e) { toast('坂の情報を読み込めませんでした。坂は考えずに道を選びます'); }
+  if (a !== area) return;
+  graph = g; setLoad('ready');
+  drawMarks(); drawSlopes();
+  if (to) runRoute();
+}
+async function loadStations(){ try { stations = (await (await fetch('stations.json', { cache: 'no-cache' })).json()).stations || []; } catch (e) { stations = []; } drawMarks(); }
+async function loadReports(){
+  if (!sb) return;
+  try { const r = await sb.from('reports').select('id,kind,note,place,lat,lng,created_at').eq('status', 'approved').limit(2000); if (!r.error) reports = r.data || []; } catch (e) { /* なくても動く */ }
+  drawMarks();
+}
+async function loadSensory(){
+  if (!prof.sensory || sensoryModel) return;
+  let rows = [];
+  if (params.get('demo') === '1') rows = SC.demoRows(area);
+  else if (sb) { try { const r = await sb.from('submissions').select('recorded_at,weekday,hour,avg_dbfs,crowd,light,smell,feel,cell_lat,cell_lng').eq('status', 'approved').limit(5000); rows = r.data || []; } catch (e) {} }
+  sensoryModel = SC.buildModel(rows, area);
+}
+
+// ===== 報告と音の情報を道選びに入れる =====
+const REP = {
+  step: { label: '段差がある', short: '段差', block: ['wheelchair', 'ewheelchair'], f: 3 },
+  slope: { label: '急な坂', short: '坂', f: 2.5, who: ['wheelchair', 'ewheelchair', 'stroller', 'cane'] },
+  surface: { label: '路面が悪い', short: '路面', f: 2.5, who: ['wheelchair', 'ewheelchair', 'stroller', 'cane'] },
+  narrow: { label: '道がせまい', short: 'せまい', f: 2.5, who: ['wheelchair', 'ewheelchair', 'stroller'] },
+  no_curb_cut: { label: '歩道の切り下げがない', short: '段差', f: 3, who: ['wheelchair', 'ewheelchair', 'stroller'] },
+  elevator_out: { label: 'エレベーターが止まっている', short: 'EV停止', elevator: true },
+  tactile_gap: { label: '点字ブロックが切れている', short: '点字', f: 1.6, who: ['vision'] },
+  tactile_ok: { label: '点字ブロックがある', short: '点字', f: .8, who: ['vision'], good: true },
+  signal_sound: { label: '音の出る信号がある', short: '信号', f: .8, who: ['vision'], good: true },
+  noisy: { label: 'うるさい・混んでいる', short: '音', f: 2, who: ['sensory'] },
+  shop_ramp: { label: '店にスロープがある', short: 'スロープ', place: true, good: true },
+  shop_step: { label: '店の入口に段差がある', short: '入口段差', place: true },
+  toilet: { label: '車椅子で使えるトイレ', short: 'トイレ', place: true, good: true },
+  other: { label: 'そのほか', short: 'メモ' }
+};
+function ctxFor(){
+  const keys = prof.keys;
+  const hasAny = list => !list || list.some(k => keys.includes(k));
+  return {
+    reportPenalty(e, p){
+      if (!reports.length || !graph) return null;
+      const a = graph.nodes.get(e.a), b = graph.nodes.get(e.b), m = [(a.lat + b.lat) / 2, (a.lng + b.lng) / 2];
+      let out = null;
+      for (const r of reports) {
+        const k = REP[r.kind]; if (!k || k.place) continue;
+        if (Math.abs(r.lat - m[0]) > .0004 || Math.abs(r.lng - m[1]) > .0005) continue;
+        const d = Math.min(RC.dist([r.lat, r.lng], m), RC.dist([r.lat, r.lng], [a.lat, a.lng]), RC.dist([r.lat, r.lng], [b.lat, b.lng]));
+        if (k.elevator) { if (d < 15 && (e.tags.highway === 'elevator' || a.tags.highway === 'elevator' || b.tags.highway === 'elevator')) return { block: true, label: k.label }; continue; }
+        if (d > 12 || !hasAny(k.who || k.block)) continue;
+        if (k.block && k.block.some(x => keys.includes(x))) return { block: true, label: k.label };
+        if (!out || k.f > out.f) out = { f: k.f, label: k.label };
+      }
+      return out && out.f >= 1 ? out : out ? { f: out.f, label: out.label } : null;
+    },
+    sensoryAt: prof.sensory && sensoryModel && sensoryModel.cells.length ? (() => {
+      const now = new Date(), ds = SC.localDate(now.toISOString()), h = now.getHours();
+      const s = SC.predictCells(sensoryModel, 'sound', ds, h, [], area), c = SC.predictCells(sensoryModel, 'crowd', ds, h, [], area);
+      return e => { const a = graph.nodes.get(e.a); let best = null, bd = 60;
+        s.forEach((cell, i) => { const d = RC.dist([a.lat, a.lng], [cell.lat, cell.lng]); if (d < bd && cell.v != null) { bd = d; best = Math.max(cell.v, c[i] && c[i].v || 0); } });
+        return best; };
+    })() : null
+  };
+}
+
+// ===== 道を選ぶ =====
+function runRoute(){
+  result = null; routeLayer.clearLayers();
+  if (!to) { drawBottom(); return; }
+  if (!from) { drawBottom(); return; }
+  if (!graph) { drawBottom(); return; }
+  result = RC.route(graph, from.ll, to.ll, prof, ctxFor());
+  if (!result.error) {
+    const lines = [];
+    // ふちどり
+    result.segs.forEach(s => L.polyline([s.a, s.b], { renderer: canvasR, color: dark ? '#000' : '#fff', weight: 10, opacity: .9, interactive: false }).addTo(routeLayer));
+    result.segs.forEach(s => {
+      const steps = s.tags.highway === 'steps';
+      const col = steps ? LV[2] : s.level == null || s.level === 0 ? getComputedStyle(document.documentElement).getPropertyValue('--route').trim() : LV[s.level];
+      L.polyline([s.a, s.b], { renderer: canvasR, color: col, weight: 6, opacity: 1, dashArray: s.tags.highway === 'elevator' ? '2 6' : null, interactive: false }).addTo(routeLayer);
+      lines.push(s.a, s.b);
+    });
+    L.polyline([from.ll, result.segs.length ? result.segs[0].a : to.ll], { color: '#888', weight: 3, dashArray: '3 6', interactive: false }).addTo(routeLayer);
+    L.polyline([result.segs.length ? result.segs[result.segs.length - 1].b : from.ll, to.ll], { color: '#888', weight: 3, dashArray: '3 6', interactive: false }).addTo(routeLayer);
+    if (lines.length) map.fitBounds(L.latLngBounds(lines.concat([from.ll, to.ll])), { paddingTopLeft: [30, 130], paddingBottomRight: [30, 230], maxZoom: 18 });
+  }
+  drawPins(); drawBottom();
+}
+function drawPins(){
+  pinLayer.clearLayers();
+  if (to) L.marker(to.ll, { icon: L.divIcon({ className: '', html: '<div class="pin to"></div>', iconSize: null }), interactive: false }).addTo(pinLayer);
+  if (from && from.kind !== 'me') L.marker(from.ll, { icon: L.divIcon({ className: '', html: '<div class="pin from"></div>', iconSize: null }), interactive: false }).addTo(pinLayer);
+}
+
+// ===== 地図の印 =====
+function drawMarks(){
+  markLayer.clearLayers();
+  const z = map.getZoom();
+  stations.filter(s => s.area === area).forEach(s => {
+    L.marker([s.lat, s.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="stpin"><i style="background:' + LV[s.level] + '"></i>' + esc(s.name) + '</div>' }), zIndexOffset: 500 })
+      .on('click', ev => { L.DomEvent.stopPropagation(ev); openStation(s); }).addTo(markLayer);
+  });
+  reports.forEach(r => {
+    const k = REP[r.kind] || REP.other;
+    L.marker([r.lat, r.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk rep">' + esc(k.short) + '</div>' }) })
+      .on('click', ev => { L.DomEvent.stopPropagation(ev); openReport(r); }).addTo(markLayer);
+  });
+  if (!graph || z < 16) return;
+  const needStep = prof.steps !== 'ok' || z >= 17;
+  if (needStep) {
+    const seen = new Set();
+    graph.edges.forEach(e => { if (e.tags.highway !== 'steps' || seen.has(e.way)) return; seen.add(e.way); const a = graph.nodes.get(e.a);
+      L.marker([a.lat, a.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk st">階段</div>' }), interactive: false }).addTo(markLayer); });
+  }
+  graph.nodes.forEach(n => { if (n.tags && n.tags.highway === 'elevator') L.marker([n.lat, n.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk ev">EV</div>' }), interactive: false }).addTo(markLayer); });
+  graph.pois.forEach(p => {
+    const t = p.tags;
+    if (t.highway === 'elevator') L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk ev">EV</div>' }), interactive: false }).addTo(markLayer);
+    else if (t.amenity === 'toilets' && (t.wheelchair === 'yes' || t.wheelchair === 'limited')) L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk wc">WC</div>' }) }).bindPopup('車椅子で使えるトイレ' + (t.wheelchair === 'limited' ? '（一部）' : '') + (t.name ? '<br>' + esc(t.name) : '')).addTo(markLayer);
+  });
+}
+map.on('zoomend', drawMarks);
+function drawSlopes(){
+  slopeLayer.clearLayers();
+  if (!showSlopes || !graph) return;
+  graph.edges.forEach(e => {
+    const lv = RC.gradeLevel(e.grade, prof.slopeOk < 99 ? prof : RC.PROFILES.wheelchair);
+    if (lv == null || lv === 0) return;
+    const a = graph.nodes.get(e.a), b = graph.nodes.get(e.b);
+    L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { renderer: canvasR, color: LV[lv], weight: 5, opacity: .85, interactive: false }).addTo(slopeLayer);
+  });
+}
+$('slopeBtn').addEventListener('click', () => {
+  showSlopes = !showSlopes; $('slopeBtn').classList.toggle('on', showSlopes); drawSlopes();
+  if (showSlopes) toast(graph ? '黄色は少しきつい坂、赤はきつい坂です（目安）' : '読み込みが終わると坂が出ます');
+});
+
+// ===== 下のカード =====
+const fmtLen = m => m < 1000 ? Math.round(m / 10) * 10 + 'm' : (m / 1000).toFixed(1) + 'km';
+function drawBottom(){
+  let h = '';
+  if (loadState === 'error') h = '<div class="hint">' + esc(loadMsg) + '</div><div class="rbtns"><button data-act="reload">読み込み直す</button></div>';
+  else if (!to) {
+    h = '<div class="hint"><b>行き先を探すか、地図を押して選んでください</b><br>' + esc(prof.name) + 'に合う道を選びます。</div>';
+    if (loadState === 'loading') h += '<div class="prog"><i style="width:' + Math.round(loadPct * 100) + '%"></i></div><div class="rnote">' + esc(loadMsg) + '</div>';
+  } else if (!graph) {
+    h = '<div class="rt"><b>' + esc(to.name) + '</b><button class="x" data-act="clear" aria-label="やめる">✕</button></div><div class="prog"><i style="width:' + Math.round(loadPct * 100) + '%"></i></div><div class="rnote">' + esc(loadMsg || '準備しています…') + '</div>';
+  } else if (result && result.error) {
+    h = '<div class="rt"><b>' + esc(to.name) + '</b><button class="x" data-act="clear" aria-label="やめる">✕</button></div><div class="hint" style="margin-top:6px">' + esc(result.error) + '。</div>'
+      + (prof.steps === 'no' ? '<div class="rnote">階段や急な坂を通らない道がありません。条件を変えるか、報告で知らせてください。</div>' : '')
+      + '<div class="rbtns"><button data-act="prof">条件を変える</button></div>';
+  } else if (result) {
+    const r = result, chips = [];
+    const gl = RC.gradeLevel(r.maxGrade, prof.slopeOk < 99 ? prof : RC.PROFILES.wheelchair);
+    if (prof.slopeOk < 99 || r.maxGrade > 5) chips.push('<span class="chip ' + (gl === 2 ? 'bad' : gl === 1 ? 'mid' : '') + '"><span class="dot" style="background:' + LV[gl || 0] + '"></span>いちばん急な坂 ' + Math.round(r.maxGrade) + '%</span>');
+    chips.push(r.steps ? '<span class="chip bad">階段 ' + r.steps + 'か所</span>' : '<span class="chip">階段なし</span>');
+    if (r.elevators) chips.push('<span class="chip">エレベーター ' + r.elevators + 'か所</span>');
+    Object.keys(r.warnCount).filter(w => !/坂|階段/.test(w)).forEach(w => chips.push('<span class="chip mid">' + esc(w) + '</span>'));
+    const nearSt = stations.filter(s => s.area === area && (RC.dist(s.lat ? [s.lat, s.lng] : [0, 0], to.ll) < 150 || RC.dist([s.lat, s.lng], from.ll) < 150));
+    nearSt.forEach(s => chips.push('<span class="chip ' + (s.level === 2 ? 'bad' : s.level === 1 ? 'mid' : '') + '" data-st="' + s.id + '">' + esc(s.name) + ' ›</span>'));
+    const unk = Math.round(r.unknownSurfaceRatio * 100);
+    h = '<div class="rt"><b>約' + r.minutes + '分</b><span>' + fmtLen(r.len) + '・' + esc(to.name) + 'まで</span><button class="x" data-act="clear" aria-label="やめる">✕</button></div>'
+      + '<div class="chips">' + chips.join('') + '</div>'
+      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。坂は国土地理院の標高からの目安で、路面の情報がない区間が' + unk + '%あります。</div>'
+      + '<div class="rbtns"><button data-act="prof">条件を変える</button><button data-act="report">この道を報告</button></div>';
+  }
+  $('bottomBody').innerHTML = h;
+  $('bottomBody').querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => act(b.dataset.act)));
+  $('bottomBody').querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => openStation(stations.find(s => s.id === b.dataset.st))));
+  layout();
+}
+function act(a){
+  if (a === 'reload') { IDB.set('graph.v1.' + area, null); loadArea(area); }
+  if (a === 'clear') { to = null; result = null; routeLayer.clearLayers(); drawPins(); drawBottom(); $('q').value = ''; }
+  if (a === 'prof') openSheet('prof');
+  if (a === 'report') startPick('report');
+}
+function layout(){
+  const b = $('bottom').offsetHeight + 16;
+  $('side').style.bottom = b + 'px'; $('repFab').style.bottom = b + 'px';
+  document.documentElement.style.setProperty('--attr-b', (b - 6) + 'px');
+}
+window.addEventListener('resize', layout);
+
+// ===== 行き先を探す =====
+let qTimer = null;
+$('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(search, 250); });
+$('q').addEventListener('focus', () => { if ($('q').value) search(); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const f = $('results').querySelector('.res'); if (f) f.click(); } });
+document.addEventListener('click', e => { if (!e.target.closest('.top')) $('results').classList.remove('on'); });
+const kindOf = t => t.railway ? '駅' : t.amenity === 'toilets' ? 'トイレ' : t.shop ? 'お店' : t.amenity === 'restaurant' || t.amenity === 'cafe' || t.amenity === 'fast_food' ? '飲食' : t.amenity === 'hospital' || t.amenity === 'clinic' || t.healthcare ? '医療' : t.amenity === 'school' ? '学校' : t.amenity ? '施設' : t.tourism ? '観光' : t.leisure ? '公園など' : '場所';
+async function search(){
+  const q = $('q').value.trim(), box = $('results');
+  if (!q) { box.classList.remove('on'); return; }
+  const norm = s => (s || '').toLowerCase().replace(/\s/g, '');
+  const nq = norm(q), out = [];
+  stations.filter(s => norm(s.name).includes(nq)).forEach(s => out.push({ name: s.name, sub: '駅', ll: [s.lat, s.lng] }));
+  if (graph) graph.pois.filter(p => p.tags.name && (norm(p.tags.name).includes(nq) || norm(p.tags['name:ja-Hira']).includes(nq))).slice(0, 12)
+    .forEach(p => out.push({ name: p.tags.name, sub: kindOf(p.tags) + (p.tags.wheelchair === 'yes' ? '・車椅子OK' : p.tags.wheelchair === 'limited' ? '・車椅子は一部' : p.tags.wheelchair === 'no' ? '・車椅子NG' : ''), ll: [p.lat, p.lng] }));
+  box.innerHTML = out.map((r, i) => '<button class="res" data-i="' + i + '"><div class="t">' + esc(r.name) + '<small>' + esc(r.sub) + '</small></div></button>').join('') || '<div class="res" style="color:var(--sub)">探しています…</div>';
+  box.classList.add('on'); bindRes(out);
+  if (out.length < 4) {
+    try {
+      const res = await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q));
+      const js = await res.json();
+      js.filter(f => f.geometry && RC.dist([f.geometry.coordinates[1], f.geometry.coordinates[0]], AREAS[area].center) < 2500).slice(0, 6)
+        .forEach(f => out.push({ name: f.properties.title, sub: '住所', ll: [f.geometry.coordinates[1], f.geometry.coordinates[0]] }));
+    } catch (e) { /* 住所検索が使えなくても続ける */ }
+    if ($('q').value.trim() !== q) return;
+    box.innerHTML = out.map((r, i) => '<button class="res" data-i="' + i + '"><div class="t">' + esc(r.name) + '<small>' + esc(r.sub) + '</small></div></button>').join('')
+      || '<div class="res" style="color:var(--sub)">' + AREAS[area].name + 'の近くで見つかりませんでした。地図を押して選ぶこともできます</div>';
+    bindRes(out);
+  }
+}
+function bindRes(list){ $('results').querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { const r = list[+b.dataset.i]; $('q').value = r.name; $('results').classList.remove('on'); $('q').blur(); setTo(r.name, r.ll); })); }
+function setTo(name, ll){ to = { name, ll }; ensureFrom(); runRoute(); if (!graph) map.setView(ll, 17); }
+
+// ===== 出発地 =====
+function ensureFrom(){
+  if (from) return;
+  const st = stations.find(s => s.area === area);
+  if (me && RC.dist(me, AREAS[area].center) < 2500) from = { kind: 'me', name: '現在地', ll: me };
+  else from = { kind: 'station', name: st ? st.name : AREAS[area].name + '駅', ll: st ? [st.lat, st.lng] : AREAS[area].center };
+  $('fromTxt').textContent = from.name;
+}
+$('fromBtn').addEventListener('click', () => openSheet('from'));
+function useMyLocation(then){
+  if (!navigator.geolocation) { toast('この端末では位置を取れません'); return; }
+  toast('現在地を取得中…');
+  navigator.geolocation.getCurrentPosition(p => {
+    me = [p.coords.latitude, p.coords.longitude];
+    if (meMarker) meMarker.setLatLng(me); else meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: null }), interactive: false }).addTo(map);
+    const a = SC.areaOf(me[0], me[1]); if (a && a !== area) setArea(a);
+    if (then) then();
+  }, () => toast('位置を取れませんでした（設定で位置情報の許可を確認してください）'), { enableHighAccuracy: true, timeout: 12000 });
+}
+let meMarker = null;
+$('locate').addEventListener('click', () => useMyLocation(() => map.setView(me, 17)));
+
+// ===== 地図を押したとき =====
+map.on('click', e => {
+  if (picking) return;
+  const ll = [e.latlng.lat, e.latlng.lng];
+  const div = document.createElement('div'); div.className = 'pop';
+  div.innerHTML = '<button data-a="to">ここへ行く</button><button data-a="from">ここから出発</button><button data-a="rep">ここを報告</button>';
+  const pop = L.popup({ closeButton: false }).setLatLng(e.latlng).setContent(div).openOn(map);
+  div.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    map.closePopup(pop);
+    if (b.dataset.a === 'to') setTo('選んだ場所', ll);
+    if (b.dataset.a === 'from') { from = { kind: 'map', name: '選んだ場所', ll }; $('fromTxt').textContent = from.name; runRoute(); drawPins(); }
+    if (b.dataset.a === 'rep') openReportSheet(ll);
+  }));
+});
+
+// ===== 場所を合わせて選ぶ（報告など） =====
+function startPick(kind){
+  picking = kind; closeSheet();
+  $('cross').classList.add('on'); $('pickbar').classList.add('on'); $('bottom').style.display = 'none';
+  $('pickTxt').textContent = kind === 'report' ? '報告する場所を、地図を動かして真ん中に合わせてください' : '地図を動かして、場所を真ん中に合わせてください';
+}
+function endPick(){ picking = null; $('cross').classList.remove('on'); $('pickbar').classList.remove('on'); $('bottom').style.display = ''; layout(); }
+$('pickCancel').addEventListener('click', endPick);
+$('pickOk').addEventListener('click', () => {
+  const c = map.getCenter(), ll = [c.lat, c.lng], kind = picking; endPick();
+  if (kind === 'report') openReportSheet(ll);
+  if (kind === 'from') { from = { kind: 'map', name: '選んだ場所', ll }; $('fromTxt').textContent = from.name; runRoute(); drawPins(); }
+});
+$('repFab').addEventListener('click', () => startPick('report'));
+
+// ===== 下から出る画面 =====
+function openSheet(mode, data){ sheetMode = mode; drawSheet(data); $('sheet').classList.add('on'); $('sheet').scrollTop = 0; }
+function closeSheet(){ sheetMode = null; $('sheet').classList.remove('on'); }
+const head = t => '<div class="ph"><b>' + t + '</b><button class="close" data-close aria-label="閉じる">✕</button></div>';
+let repDraft = null;
+function drawSheet(data){
+  let h = '';
+  if (sheetMode === 'prof') {
+    const sel = new Set(profKeys || []);
+    h = head('自分の条件') + '<div class="lead">当てはまるものを選んでください。いくつでも選べます。選んだ条件に合わせて道を選びます。この端末だけに保存します。</div>'
+      + Object.keys(RC.PROFILES).map(k => { const p = RC.PROFILES[k];
+          const note = { wheelchair: '階段と、とても急な坂を通りません', ewheelchair: '階段を通りません。坂は少しきつくても通ります', stroller: '階段をなるべく避けます', cane: '階段と坂をなるべく避けます', vision: '点字ブロックのある道を選びます（情報はまだ少なめ）', sensory: 'うるさい所・混む所をなるべく避けます', none: 'いちばん近い道を選びます' }[k];
+          return '<button class="opt' + (sel.has(k) ? ' on' : '') + '" data-k="' + k + '"><span class="box">✓</span><span class="t">' + p.name + '<small>' + note + '</small></span></button>'; }).join('')
+      + '<button class="cta" data-act="saveprof">これで道を選ぶ</button>';
+  } else if (sheetMode === 'from') {
+    h = head('どこから出発する？')
+      + '<button class="opt" data-from="me"><span class="t">現在地<small>位置情報を使います</small></span></button>'
+      + stations.filter(s => s.area === area).map(s => '<button class="opt" data-from="st:' + s.id + '"><span class="t">' + esc(s.name) + '</span></button>').join('')
+      + '<button class="opt" data-from="pick"><span class="t">地図で選ぶ</span></button>';
+  } else if (sheetMode === 'station') {
+    const s = data;
+    h = head(esc(s.name)) + '<div class="lead">' + esc(s.summary) + '</div><dl class="kv">' + s.items.map(i => '<dt>' + esc(i[0]) + '</dt><dd>' + esc(i[1]) + '</dd>').join('') + '</dl>'
+      + (s.notes ? '<div class="warnline">' + esc(s.notes) + '</div>' : '')
+      + '<div class="src">出どころ：' + s.sources.map(x => '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>').join('、') + '（' + esc(s.checked) + ' に確認）。変わることがあるので、出かける前に公式の案内も確かめてください。</div>'
+      + '<button class="cta sub" data-act="stto" data-id="' + s.id + '">ここへ行く</button>';
+  } else if (sheetMode === 'report') {
+    const r = data, k = REP[r.kind] || REP.other;
+    h = head(esc(k.label)) + (r.place ? '<div class="lead">' + esc(r.place) + '</div>' : '') + (r.note ? '<div class="lead" style="color:var(--text)">' + esc(r.note) + '</div>' : '')
+      + '<div class="src">' + new Date(r.created_at).toLocaleDateString('ja-JP') + ' に報告され、確認済みです。</div>';
+  } else if (sheetMode === 'newrep') {
+    const d = repDraft;
+    h = head('報告する') + '<div class="lead">地図の印の場所についての報告です。確認してから地図に出します。</div>'
+      + '<div class="kinds">' + Object.keys(REP).map(k => '<button data-kind="' + k + '" class="' + (d.kind === k ? 'on' : '') + '">' + REP[k].label + '</button>').join('') + '</div>'
+      + '<div class="field"><input id="repPlace" maxlength="80" placeholder="場所の名前（店の名前など。なくても大丈夫）" value="' + esc(d.place || '') + '"></div>'
+      + '<div class="field"><textarea id="repNote" rows="3" maxlength="300" placeholder="くわしく（例：歩道橋のエレベーターが工事で使えない、段差は5cmくらい）">' + esc(d.note || '') + '</textarea></div>'
+      + '<button class="cta" id="repSend"' + (d.kind ? '' : ' disabled') + '>送る</button><div class="fine" id="repMsg">名前やメールアドレスは送りません。位置は約5m単位で保存します。</div>';
+  } else if (sheetMode === 'info') {
+    const c = graph ? RC.coverage(graph) : null, pct = v => Math.round(v * 100) + '%';
+    h = head('この地図について') + '<div class="lead">道の形はOpenStreetMap、坂は国土地理院の標高、駅は公開されている案内から作っています。坂は地面の高さから出した目安で、橋や地下道はおおよそです。</div>'
+      + '<div class="sec">' + AREAS[area].name + 'のまわりに入っている情報</div>'
+      + (c ? '<div class="cov"><span>道の長さ</span><span>' + c.km.toFixed(0) + 'km</span><span>坂がわかる道</span><span>' + pct(c.grade) + '</span><span>路面がわかる道</span><span>' + pct(c.surface) + '</span><span>歩道として描かれた道</span><span>' + pct(c.sidewalk) + '</span><span>点字ブロックがわかる道</span><span>' + pct(c.tactile) + '</span><span>階段</span><span>' + c.steps + 'か所</span><span>エレベーター</span><span>' + c.elevators + 'か所</span><span>縁石・段差の印</span><span>' + c.kerbs + 'か所</span><span>車椅子で入れるかわかる場所</span><span>' + c.wheelchairPlaces + 'か所</span><span>確認済みの報告</span><span>' + reports.length + '件</span></div>'
+        : '<div class="lead">読み込みが終わると出ます。</div>')
+      + '<div class="sec">足りない情報の集め方</div><ul class="plan">'
+      + '<li><b>報告ボタン</b>右下の「報告」で、段差・路面・止まっているエレベーター・店の入口などを送れます。確認したものから地図と道選びに入れます。</li>'
+      + '<li><b>歩いて調べる</b>横川駅・向洋駅のまわりを、車椅子を使う人や手伝ってくれる人と歩き、同じ報告ボタンで記録します。</li>'
+      + '<li><b>地域と組む</b>商店街やまちづくりの団体、広島市・府中町のバリアフリーの担当、福祉の団体から、店のスロープや工事の情報をもらいます。</li>'
+      + '<li><b>OpenStreetMapに書く</b>集めた段差や路面をOpenStreetMapにも入れると、この地図にも、ほかの地図アプリにも出ます。</li>'
+      + '<li><b>駅の案内を見直す</b>駅の情報は公式の案内から写しているので、ときどき確かめ直します。</li></ul>'
+      + '<a class="rowlink" href="app.html">音・人混みの地図 <span>›</span></a><a class="rowlink" href="about.html">感覚マップについて <span>›</span></a><a class="rowlink" href="reports-admin.html">報告の確認（管理者だけ）<span>›</span></a>'
+      + '<div class="src">地図 © OpenStreetMap 協力者 © CARTO。標高：国土地理院。駅：らくらくおでかけネット。</div>';
+  }
+  const b = $('sheetBody'); b.innerHTML = h;
+  b.querySelectorAll('[data-close]').forEach(x => x.addEventListener('click', closeSheet));
+  b.querySelectorAll('.opt[data-k]').forEach(x => x.addEventListener('click', () => {
+    const k = x.dataset.k, on = !x.classList.contains('on');
+    if (k === 'none' && on) b.querySelectorAll('.opt[data-k]').forEach(o => o.classList.remove('on'));
+    else if (on) b.querySelector('.opt[data-k="none"]').classList.remove('on');
+    if (on && k === 'wheelchair') b.querySelector('.opt[data-k="ewheelchair"]').classList.remove('on');
+    if (on && k === 'ewheelchair') b.querySelector('.opt[data-k="wheelchair"]').classList.remove('on');
+    x.classList.toggle('on', on);
+  }));
+  b.querySelectorAll('[data-act="saveprof"]').forEach(x => x.addEventListener('click', async () => {
+    profKeys = [...b.querySelectorAll('.opt.on[data-k]')].map(o => o.dataset.k); if (!profKeys.length) profKeys = ['none'];
+    localStorage.setItem('ysm.profile', JSON.stringify(profKeys)); prof = RC.mergeProfiles(profKeys); drawProf(); closeSheet();
+    await loadSensory(); drawSlopes(); drawMarks(); runRoute();
+  }));
+  b.querySelectorAll('[data-from]').forEach(x => x.addEventListener('click', () => {
+    const v = x.dataset.from; closeSheet();
+    if (v === 'me') useMyLocation(() => { from = { kind: 'me', name: '現在地', ll: me }; $('fromTxt').textContent = '現在地'; runRoute(); drawPins(); });
+    else if (v === 'pick') startPick('from');
+    else { const s = stations.find(s => 'st:' + s.id === v); from = { kind: 'station', name: s.name, ll: [s.lat, s.lng] }; $('fromTxt').textContent = s.name; runRoute(); drawPins(); }
+  }));
+  b.querySelectorAll('[data-act="stto"]').forEach(x => x.addEventListener('click', () => { const s = stations.find(s => s.id === x.dataset.id); closeSheet(); setTo(s.name, [s.lat, s.lng]); }));
+  b.querySelectorAll('[data-kind]').forEach(x => x.addEventListener('click', () => { repDraft.kind = x.dataset.kind; repDraft.place = $('repPlace').value; repDraft.note = $('repNote').value; drawSheet(); }));
+  const send = b.querySelector('#repSend'); if (send) send.addEventListener('click', sendReport);
+}
+function openStation(s){ if (s) openSheet('station', s); }
+function openReport(r){ openSheet('report', r); }
+function openReportSheet(ll){
+  repDraft = { ll, kind: null, place: '', note: '' };
+  L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="mk rep">ここ</div>', iconSize: null }), interactive: false }).addTo(pinLayer);
+  openSheet('newrep');
+}
+async function sendReport(){
+  const msg = $('repMsg'), d = repDraft;
+  d.place = $('repPlace').value.trim(); d.note = $('repNote').value.trim();
+  if (!d.kind) { msg.textContent = '何についての報告かを選んでください'; return; }
+  if (!sb) { msg.textContent = '送信用の部品が読み込めませんでした。通信状態を確かめて開き直してください'; return; }
+  $('repSend').disabled = true; msg.textContent = '送っています…';
+  const row = { kind: d.kind, lat: d.ll[0], lng: d.ll[1], note: d.note || null, place: d.place || null, profiles: profKeys && profKeys.length ? profKeys : null };
+  const r = await sb.from('reports').insert(row);
+  if (r.error) { msg.textContent = '送れませんでした：' + r.error.message; $('repSend').disabled = false; return; }
+  closeSheet(); drawPins(); toast('送りました。確認してから地図に出します。ありがとうございます');
+}
+$('profBtn').addEventListener('click', () => openSheet('prof'));
+$('infoBtn').addEventListener('click', () => openSheet('info'));
+function drawProf(){ $('profTxt').textContent = profKeys ? prof.name : '条件を選ぶ'; }
+
+// ===== 地域 =====
+function setArea(a){
+  if (a === area && graph) return;
+  area = a; localStorage.setItem('ysm.area', a); graph = null; to = null; from = null; result = null; sensoryModel = null;
+  routeLayer.clearLayers(); slopeLayer.clearLayers(); pinLayer.clearLayers(); $('fromTxt').textContent = '現在地';
+  document.querySelectorAll('#areaSeg button').forEach(b => b.classList.toggle('on', b.dataset.a === a));
+  map.setView(AREAS[a].center, 16); drawMarks(); loadArea(a); loadSensory();
+}
+document.querySelectorAll('#areaSeg button').forEach(b => b.addEventListener('click', () => setArea(b.dataset.a)));
+
+// ===== 起動 =====
+document.querySelectorAll('#areaSeg button').forEach(b => b.classList.toggle('on', b.dataset.a === area));
+drawProf(); drawBottom();
+loadStations().then(() => { ensureFrom(); });
+loadReports(); loadArea(area); loadSensory();
+if (!profKeys) setTimeout(() => openSheet('prof'), 300);
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 // 横川 感覚マップ：ホーム画面から開いたときの読み込みを速くし、電波が弱くても画面だけは出す
-// データ（Supabase）と道路の形（Overpass）はキャッシュしない。中身を変えたら VERSION を上げる
-const VERSION = 'ysm-v3';
-const SHELL = ['./app.html', './sensory-core.js', './config.js', './manifest.webmanifest', './about.html', './events.json', './icons/icon-192.png', './icons/icon-512.png'];
-const CDN = ['cdn.jsdelivr.net', 'basemaps.cartocdn.com'];
+// データ（Supabase）と道路の形（Overpass）はキャッシュしない（道の形はページ側で端末に保存）。中身を変えたら VERSION を上げる
+const VERSION = 'ysm-v4';
+const SHELL = ['./app.html', './sensory-core.js', './config.js', './manifest.webmanifest', './about.html', './events.json', './route.html', './route-core.js', './stations.json', './icons/icon-192.png', './icons/icon-512.png'];
+const CDN = ['cdn.jsdelivr.net', 'basemaps.cartocdn.com', 'cyberjapandata.gsi.go.jp'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
