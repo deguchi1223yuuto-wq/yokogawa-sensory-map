@@ -356,16 +356,16 @@ function drawMarks(){
       .on('click', ev => { L.DomEvent.stopPropagation(ev); openReport(r); }).addTo(markLayer);
   });
   if (!graph || z < 16) return;
-  const needStep = prof.steps !== 'ok' || z >= 17;
-  if (needStep) {
+  // 階段とエレベーターの印は、近づいたときだけ（遠くからだと地図が埋まるので）
+  if (z >= 17) {
     const seen = new Set();
     graph.edges.forEach(e => { if (e.tags.highway !== 'steps' || seen.has(e.way)) return; seen.add(e.way); const a = graph.nodes.get(e.a);
       L.marker([a.lat, a.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk st">階段</div>' }), interactive: false }).addTo(markLayer); });
   }
-  graph.nodes.forEach(n => { if (n.tags && n.tags.highway === 'elevator') L.marker([n.lat, n.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk ev">EV</div>' }), interactive: false }).addTo(markLayer); });
+  if (z >= 17) graph.nodes.forEach(n => { if (n.tags && n.tags.highway === 'elevator') L.marker([n.lat, n.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk ev">EV</div>' }), interactive: false }).addTo(markLayer); });
   graph.pois.forEach(p => {
     const t = p.tags;
-    if (t.highway === 'elevator') L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk ev">EV</div>' }), interactive: false }).addTo(markLayer);
+    if (t.highway === 'elevator') { if (z >= 17) L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk ev">EV</div>' }), interactive: false }).addTo(markLayer); }
     else if (t.amenity === 'toilets' && (t.wheelchair === 'yes' || t.wheelchair === 'limited')) L.marker([p.lat, p.lng], { icon: L.divIcon({ className: '', iconSize: null, html: '<div class="mk wc">WC</div>' }) }).bindPopup('車椅子で使えるトイレ' + (t.wheelchair === 'limited' ? '（一部）' : '') + (t.name ? '<br>' + esc(t.name) : '')).addTo(markLayer);
   });
 }
@@ -411,7 +411,7 @@ function drawBottom(){
     const unk = Math.round(r.unknownSurfaceRatio * 100);
     h = '<div class="rt"><b>約' + r.minutes + '分</b><span>' + fmtLen(r.len) + '・' + esc(to.name) + 'まで</span><button class="x" data-act="clear" aria-label="やめる">✕</button></div>'
       + '<div class="chips">' + chips.join('') + '</div>'
-      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。坂は国土地理院の標高からの目安で、路面の情報がない区間が' + unk + '%あります。</div>'
+      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。坂は国土地理院の標高からの目安で、路面の情報がまだない区間が' + unk + '%あります。</div>'
       + '<div class="rbtns"><button data-act="prof">条件を変える</button><button data-act="report">この道を報告</button></div>';
   }
   $('bottomBody').innerHTML = h;
@@ -439,6 +439,7 @@ $('q').addEventListener('focus', () => { if ($('q').value) search(); });
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const f = $('results').querySelector('.res'); if (f) f.click(); } });
 document.addEventListener('click', e => { if (!e.target.closest('.top')) $('results').classList.remove('on'); });
 const kindOf = t => t.railway ? '駅' : t.amenity === 'toilets' ? 'トイレ' : t.shop ? 'お店' : t.amenity === 'restaurant' || t.amenity === 'cafe' || t.amenity === 'fast_food' ? '飲食' : t.amenity === 'hospital' || t.amenity === 'clinic' || t.healthcare ? '医療' : t.amenity === 'school' ? '学校' : t.amenity ? '施設' : t.tourism ? '観光' : t.leisure ? '公園など' : '場所';
+function dedupe(list){ for (let i = list.length - 1; i > 0; i--) for (let j = 0; j < i; j++) if (list[j].name === list[i].name && RC.dist(list[j].ll, list[i].ll) < 150) { list.splice(i, 1); break; } }
 async function search(){
   const q = $('q').value.trim(), box = $('results');
   if (!q) { box.classList.remove('on'); return; }
@@ -447,6 +448,7 @@ async function search(){
   stations.filter(s => norm(s.name).includes(nq)).forEach(s => out.push({ name: s.name, sub: '駅', ll: [s.lat, s.lng] }));
   if (graph) graph.pois.filter(p => p.tags.name && (norm(p.tags.name).includes(nq) || norm(p.tags['name:ja-Hira']).includes(nq))).slice(0, 12)
     .forEach(p => out.push({ name: p.tags.name, sub: kindOf(p.tags) + (p.tags.wheelchair === 'yes' ? '・車椅子OK' : p.tags.wheelchair === 'limited' ? '・車椅子は一部' : p.tags.wheelchair === 'no' ? '・車椅子NG' : ''), ll: [p.lat, p.lng] }));
+  dedupe(out);
   box.innerHTML = out.map((r, i) => '<button class="res" data-i="' + i + '"><div class="t">' + esc(r.name) + '<small>' + esc(r.sub) + '</small></div></button>').join('') || '<div class="res" style="color:var(--sub)">探しています…</div>';
   box.classList.add('on'); bindRes(out);
   if (out.length < 4) {
@@ -457,6 +459,7 @@ async function search(){
         .forEach(f => out.push({ name: f.properties.title, sub: '住所', ll: [f.geometry.coordinates[1], f.geometry.coordinates[0]] }));
     } catch (e) { /* 住所検索が使えなくても続ける */ }
     if ($('q').value.trim() !== q) return;
+    dedupe(out);
     box.innerHTML = out.map((r, i) => '<button class="res" data-i="' + i + '"><div class="t">' + esc(r.name) + '<small>' + esc(r.sub) + '</small></div></button>').join('')
       || '<div class="res" style="color:var(--sub)">' + AREAS[area].name + 'の近くで見つかりませんでした。地図を押して選ぶこともできます</div>';
     bindRes(out);
