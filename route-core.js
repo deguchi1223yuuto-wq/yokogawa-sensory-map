@@ -41,7 +41,7 @@
   // ===== OpenStreetMap から道のつながりを読む =====
   const WALK_HW = ['footway', 'pedestrian', 'path', 'steps', 'living_street', 'residential', 'service', 'unclassified', 'tertiary', 'secondary', 'primary', 'trunk',
     'tertiary_link', 'secondary_link', 'primary_link', 'trunk_link', 'track', 'cycleway', 'corridor', 'elevator', 'platform', 'road'];
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   function bboxOf(center, r) { const dLat = r / 111000, dLng = r / (111000 * Math.cos(rad(center[0]))); return [center[0] - dLat, center[1] - dLng, center[0] + dLat, center[1] + dLng]; }
   function graphQuery(bb) {
     const b = bb.map(v => v.toFixed(5)).join(',');
@@ -54,9 +54,15 @@
     let lastErr = null;
     for (const ep of OVERPASS) {
       try {
-        const res = await fetchFn(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        // つながらない配信元で長く待たないよう、40秒で次へ
+        const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ctl ? setTimeout(() => ctl.abort(), 40000) : null;
+        let res;
+        try { res = await fetchFn(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl ? ctl.signal : undefined }); }
+        finally { if (timer) clearTimeout(timer); }
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        return await res.json();
+        const js = JSON.parse(await res.text());
+        if (js.remark && /error/i.test(js.remark)) throw new Error(js.remark);
+        return js;
       } catch (e) { lastErr = e; }
     }
     throw lastErr || new Error('地図のデータを読み込めませんでした');
@@ -315,7 +321,22 @@
     return { named, km: len / 1000, edges: edges.length, surface: surf / len, sidewalk: sidewalk / len, tactile: tactile / len, incline: incline / len, grade: dem / len, steps, elevators: elev, kerbs: kerb, wheelchairPlaces: wc };
   }
 
-  const api = { PROFILES, mergeProfiles, dist, bboxOf, graphQuery, overpass, buildGraph, decodeDem, tileXY, demUrl, makeDemSampler, computeGrades, parseIncline,
+
+  // tools/build-osm.js が作った小さなデータ（data/osm-*.json）から、坂の入った道のつながりを作る
+  function fromCompact(c) {
+    const elements = [];
+    c.nodes.forEach(n => elements.push({ type: 'node', id: n[0], lat: n[1], lon: n[2], tags: n[3] }));
+    c.ways.forEach(w => elements.push({ type: 'way', id: w[0], nodes: w[1], tags: w[2] || {} }));
+    const g = buildGraph({ elements });
+    const pos = new Map();
+    g.edges.forEach(e => { const list = c.grades && c.grades[e.way]; if (!list) return; const k = pos.get(e.way) || 0; pos.set(e.way, k + 1);
+      const v = list[k]; if (v != null) { e.grade = v; e.gradeSrc = e.tags.incline ? 'osm' : 'dem'; } });
+    g.pois = (c.pois || []).map((p, i) => ({ id: 'p' + i, lat: p[0], lng: p[1], tags: p[2] || {} }));
+    g.built = c.built;
+    return g;
+  }
+
+  const api = { PROFILES, fromCompact, mergeProfiles, dist, bboxOf, graphQuery, overpass, buildGraph, decodeDem, tileXY, demUrl, makeDemSampler, computeGrades, parseIncline,
     edgeCost, nodeBlocked, nearestNode, route, gradeLevel, coverage, WALK_HW };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RouteCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
