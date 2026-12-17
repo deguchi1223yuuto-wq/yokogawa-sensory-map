@@ -210,6 +210,10 @@ const map = new maplibregl.Map({
   attributionControl: false, dragRotate: false, pitchWithRotate: false, localIdeographFontFamily: '"Hiragino Sans","Noto Sans JP",sans-serif'
 });
 map.touchZoomRotate.disableRotation();
+// 地図データが読めないとき（配信元の不調など）は前の版の地図に切り替える
+let mapErr = 0, tilesOk = false;
+map.on('sourcedata', e => { if (e.sourceId === 'omt' && e.isSourceLoaded) tilesOk = true; });
+map.on('error', e => { if (!tilesOk && ++mapErr >= 5) location.replace('route-classic.html' + location.search + location.hash); });
 map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '坂：国土地理院の標高' }), 'bottom-right');
 const EMPTY = { type: 'FeatureCollection', features: [] };
 let mapReady = false; const pendingGeo = {};
