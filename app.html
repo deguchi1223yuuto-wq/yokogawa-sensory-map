@@ -39,8 +39,8 @@ a{color:var(--accent)}
 
 /* ===== 地図 ===== */
 #map{position:fixed;inset:0;background:var(--fill)}
-.quiet-tiles{filter:saturate(.55) brightness(1.03)}
-.dark-quiet{filter:saturate(.4) brightness(1.1)}
+.quiet-tiles{filter:saturate(.6) brightness(1.02)}
+.dark-quiet{filter:invert(.92) hue-rotate(180deg) saturate(.35) brightness(.95)}
 .topbar{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:1000;display:flex;flex-direction:column;gap:6px;pointer-events:none}
 .topbar > *{pointer-events:auto}
 .tb1{display:flex;align-items:center;gap:6px;padding:4px}
@@ -307,19 +307,19 @@ function rebuild(){
   refresh();
 }
 
-// ===== 地図（静かな地図：CARTO。読めないときは OpenStreetMap） =====
+// ===== 地図（静かな地図：地理院タイルの淡色地図。読めないときは OpenStreetMap） =====
 const map = L.map('map', { zoomControl: false }).setView(AREAS[area].center, 16);
 let tileErr = 0, tiles = null;
 function addTiles(kind){
   if (tiles) map.removeLayer(tiles);
   const attr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 協力者';
-  tiles = kind === 'carto'
-    ? L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/' + (dark ? 'dark_all' : 'voyager') + '/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: attr + ' &copy; CARTO' })
-    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'quiet-tiles', attribution: attr });
-  tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'carto') { addTiles('osm'); toast('地図の絵を別の配信元に切り替えました'); } });
+  tiles = kind === 'gsi'
+    ? L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { maxNativeZoom: 18, maxZoom: 20, className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>' + ' | 道路の形 ' + attr })
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: attr });
+  tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'gsi') { addTiles('osm'); toast('地図の絵を別の配信元に切り替えました'); } });
   tiles.addTo(map);
 }
-addTiles('carto');
+addTiles('gsi');
 
 // 面：記録のある点のまわりを、3段階の色で塗る
 const Field = L.GridLayer.extend({
@@ -516,7 +516,7 @@ function drawSheet(){
       + (deferredInstall ? '<button class="row" id="installBtn" style="width:100%;text-align:left"><span class="lbl">ホーム画面に置く</span></button>' : '')
       + '<a class="row" href="about.html"><span class="lbl">使い方とこの企画について</span>›</a>'
       + '<a class="row" href="admin.html"><span class="lbl">承認画面<small>管理者だけ</small></span>›</a>'
-      + '<div class="note">地図 © OpenStreetMap 協力者 © CARTO。道路の形 © OpenStreetMap 協力者（ODbL）。</div><div class="pad-b"></div>';
+      + '<div class="note">地図：国土地理院（地理院タイル）。道の形 © OpenStreetMap 協力者。道路の形 © OpenStreetMap 協力者（ODbL）。</div><div class="pad-b"></div>';
   }
   const b = $('sheetBody'); b.innerHTML = html;
   b.querySelectorAll('[data-close]').forEach(x => x.addEventListener('click', closeSheet));

@@ -34,8 +34,8 @@ a{color:var(--accent)}
 .seg button.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
 #map{position:fixed;inset:0;background:var(--fill)}
-.quiet-tiles{filter:saturate(.55) brightness(1.03)}
-.dark-quiet{filter:saturate(.4) brightness(1.1)}
+.quiet-tiles{filter:saturate(.6) brightness(1.02)}
+.dark-quiet{filter:invert(.92) hue-rotate(180deg) saturate(.35) brightness(.95)}
 
 .top{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:1000;display:flex;flex-direction:column;gap:6px}
 .search{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 10px}
@@ -198,13 +198,13 @@ let tiles = null, tileErr = 0;
 function addTiles(kind){
   if (tiles) map.removeLayer(tiles);
   const attr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 協力者';
-  tiles = kind === 'carto'
-    ? L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/' + (dark ? 'dark_all' : 'voyager') + '/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: attr + ' &copy; CARTO | 坂：<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>' })
-    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'quiet-tiles', attribution: attr + ' | 坂：国土地理院' });
-  tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'carto') addTiles('osm'); });
+  tiles = kind === 'gsi'
+    ? L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { maxNativeZoom: 18, maxZoom: 20, className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>' + ' | 道の形 ' + attr + ' | 坂：国土地理院' })
+    : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, className: dark ? 'dark-quiet' : 'quiet-tiles', attribution: attr + ' | 坂：国土地理院' });
+  tiles.on('tileerror', () => { if (++tileErr === 6 && kind === 'gsi') addTiles('osm'); });
   tiles.addTo(map);
 }
-addTiles('carto');
+addTiles('gsi');
 const slopeLayer = L.layerGroup().addTo(map), routeLayer = L.layerGroup().addTo(map), markLayer = L.layerGroup().addTo(map), pinLayer = L.layerGroup().addTo(map);
 const canvasR = L.canvas({ padding: .3 });
 
@@ -556,7 +556,7 @@ function drawSheet(data){
       + '<li><b>OpenStreetMapに書く</b>集めた段差や路面をOpenStreetMapにも入れると、この地図にも、ほかの地図アプリにも出ます。</li>'
       + '<li><b>駅の案内を見直す</b>駅の情報は公式の案内から写しているので、ときどき確かめ直します。</li></ul>'
       + '<a class="rowlink" href="app.html">音・人混みの地図 <span>›</span></a><a class="rowlink" href="about.html">感覚マップについて <span>›</span></a><a class="rowlink" href="reports-admin.html">報告の確認（管理者だけ）<span>›</span></a>'
-      + '<div class="src">地図 © OpenStreetMap 協力者 © CARTO。標高：国土地理院。駅：らくらくおでかけネット。</div>';
+      + '<div class="src">地図：国土地理院（地理院タイル）。道の形 © OpenStreetMap 協力者。標高：国土地理院。駅：らくらくおでかけネット。</div>';
   }
   const b = $('sheetBody'); b.innerHTML = h;
   b.querySelectorAll('[data-close]').forEach(x => x.addEventListener('click', closeSheet));
