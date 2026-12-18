@@ -201,6 +201,26 @@
   // ===== 道の評価 =====
   const BAD_SURFACE = { gravel: 3, fine_gravel: 2, unpaved: 3, dirt: 4, ground: 4, grass: 5, sand: 5, mud: 6, cobblestone: 2.5, sett: 2, pebblestone: 4, woodchips: 4, wood: 1.3 };
   const BAD_SMOOTH = { bad: 2, very_bad: 3, horrible: 5, very_horrible: 8, impassable: 99 };
+  // 路面：OpenStreetMap に書いてあればそれ、なければ道の種類から推定（日本の街なかの道はほぼ舗装）
+  const PAVED = { asphalt: 1, concrete: 1, 'concrete:plates': 1, 'concrete:lanes': 1, paved: 1, paving_stones: 1, metal: 1, rubber: 1, tartan: 1, artificial_turf: 1, chipseal: 1 };
+  const ROUGH = { sett: 1, cobblestone: 1, unhewn_cobblestone: 1, wood: 1, fine_gravel: 1, compacted: 1, grass_paver: 1 };
+  function surfaceOf(t) {
+    if (t.surface) {
+      const v = String(t.surface).split(';')[0];
+      return { cls: PAVED[v] ? 'paved' : ROUGH[v] ? 'rough' : BAD_SURFACE[v] ? 'unpaved' : 'paved', src: 'osm' };
+    }
+    if (t.highway === 'track' || t.highway === 'path' || t.highway === 'bridleway') return { cls: 'unpaved', src: 'est' };
+    return { cls: 'paved', src: 'est' };
+  }
+  // 歩く場所：歩行者の道／歩道あり／車と同じ道。書いていなければ道の種類から推定
+  const WALKONLY = { footway: 1, pedestrian: 1, path: 1, steps: 1, corridor: 1, elevator: 1, platform: 1, cycleway: 1, living_street: 0 };
+  function walkwayOf(t) {
+    if (WALKONLY[t.highway]) return { cls: 'walk', src: 'osm' };
+    const sw = t.sidewalk || t['sidewalk:both'] || t['sidewalk:left'] || t['sidewalk:right'];
+    if (sw) return { cls: /^(no|none)$/.test(sw) ? 'shared' : 'sidewalk', src: 'osm' };
+    if (/^(primary|secondary|trunk|tertiary)/.test(t.highway)) return { cls: 'sidewalk', src: 'est' };
+    return { cls: 'shared', src: 'est' };
+  }
   // 辺ごとの「通りにくさ」。Infinity は通れない。warn は道のカードに出す注意
   function edgeCost(e, prof, ctx) {
     const t = e.tags, warn = [];
@@ -283,24 +303,54 @@
   }
   function summarize(graph, path, prof, ctx, s, g, from, to) {
     const { nodes } = graph;
-    let len = 0, maxGrade = 0, unknownGrade = 0, unknownSurface = 0, steps = 0, elevators = 0, climb = 0;
+    let len = 0, maxGrade = 0, unknownGrade = 0, unknownSurface = 0, steps = 0, elevators = 0, climb = 0, descent = 0;
     const warnCount = {}, segs = [];
-    path.forEach(p => {
-      const e = p.edge, a = nodes.get(p.from), b = nodes.get(p.to), r = edgeCost(e, prof, ctx);
+    const P = prof && prof.slopeOk < 99 ? prof : PROFILES.wheelchair;
+    const slopeBins = [0, 0, 0, 0]; // 平ら(2%まで) / ゆるい / 少しきつい / きつい
+    const surface = { paved: [0, 0], rough: [0, 0], unpaved: [0, 0] }; // [書いてある, 推定]
+    const walkway = { walk: [0, 0], sidewalk: [0, 0], shared: [0, 0] };
+    let crossings = 0, signals = 0, kerbs = 0, tactile = 0; const bridges = new Set(), tunnels = new Set();
+    const prof2 = []; let d = 0; // 標高の並び [距離m, 高さm]
+    const pushH = (x, h) => { if (h != null) prof2.push([Math.round(x), Math.round(h * 10) / 10]); };
+    if (path.length) pushH(0, nodes.get(path[0].from).h);
+    path.forEach((p, k) => {
+      const e = p.edge, a = nodes.get(p.from), b = nodes.get(p.to), r = edgeCost(e, prof, ctx), t = e.tags;
       len += e.len;
-      if (e.grade == null) unknownGrade += e.len; else if (e.grade > maxGrade) maxGrade = e.grade;
-      if (!e.tags.surface) unknownSurface += e.len;
-      if (e.tags.highway === 'steps') steps++;
-      if (e.tags.highway === 'elevator') elevators++;
-      if (a.h != null && b.h != null && b.h > a.h) climb += b.h - a.h;
+      if (e.grade == null) unknownGrade += e.len;
+      else {
+        if (e.grade > maxGrade) maxGrade = e.grade;
+        slopeBins[e.grade <= 2 ? 0 : e.grade <= P.slopeOk ? 1 : e.grade <= P.slopeHard ? 2 : 3] += e.len;
+      }
+      if (!t.surface) unknownSurface += e.len;
+      const sf = surfaceOf(t); surface[sf.cls][sf.src === 'osm' ? 0 : 1] += e.len;
+      const ww = walkwayOf(t); walkway[ww.cls][ww.src === 'osm' ? 0 : 1] += e.len;
+      if (t.tactile_paving && t.tactile_paving !== 'no') tactile += e.len;
+      if (t.highway === 'steps') steps++;
+      if (t.highway === 'elevator') elevators++;
+      if (t.bridge && t.bridge !== 'no') bridges.add(e.way);
+      if ((t.tunnel && t.tunnel !== 'no') || t.covered === 'yes') tunnels.add(e.way);
+      // 橋・地下道の上では地面の標高は使わない（両端の高さでつなぐ）
+      const over = isBridge(t);
+      if (!over && a.h != null && b.h != null) { if (b.h > a.h) climb += b.h - a.h; else descent += a.h - b.h; }
+      d += e.len;
+      const nextOver = k + 1 < path.length && isBridge(path[k + 1].edge.tags);
+      if (!(over && nextOver)) pushH(d, b.h);
+      const bt = b.tags || {};
+      if (bt.highway === 'crossing' || bt.crossing || bt.highway === 'traffic_signals') { crossings++; if (bt.highway === 'traffic_signals' || bt.crossing === 'traffic_signals' || bt['crossing:signals'] === 'yes') signals++; }
+      if (bt.kerb || bt.barrier === 'kerb') kerbs++;
       r.warn.forEach(w => { warnCount[w] = (warnCount[w] || 0) + e.len; });
-      segs.push({ a: [a.lat, a.lng], b: [b.lat, b.lng], grade: e.grade, level: gradeLevel(e.grade, prof), warn: r.warn, tags: e.tags });
+      segs.push({ a: [a.lat, a.lng], b: [b.lat, b.lng], grade: e.grade, level: gradeLevel(e.grade, prof), warn: r.warn, tags: t });
     });
     path.forEach(p => { const n = nodes.get(p.to); if (n.tags && n.tags.highway === 'elevator') elevators++; });
+    // 標高の並びは多すぎると重いので間引く
+    let elev = prof2;
+    if (elev.length > 120) { const st = elev.length / 120; elev = Array.from({ length: 120 }, (_, i) => prof2[Math.floor(i * st)]).concat([prof2[prof2.length - 1]]); }
     const walkFrom = dist(from, [s.lat, s.lng]), walkTo = dist(to, [g.lat, g.lng]);
     const total = len + walkFrom + walkTo;
-    return { segs, len: total, minutes: Math.max(1, Math.round(total / prof.speed / 60)), maxGrade, climb, steps, elevators,
-      unknownGradeRatio: len ? unknownGrade / len : 0, unknownSurfaceRatio: len ? unknownSurface / len : 0, warnCount, start: s, goal: g };
+    return { segs, len: total, minutes: Math.max(1, Math.round(total / prof.speed / 60)), maxGrade, climb, descent, steps, elevators,
+      unknownGradeRatio: len ? unknownGrade / len : 0, unknownSurfaceRatio: len ? unknownSurface / len : 0, warnCount, start: s, goal: g,
+      roadLen: len, slopeBins, slopeLimits: [2, P.slopeOk, P.slopeHard], surface, walkway, crossings, signals, kerbs, tactile,
+      bridges: bridges.size, tunnels: tunnels.size, elev };
   }
   // 坂の色：0=青（ふつう）1=黄（少しきつい）2=赤（きつい・避けたい）
   function gradeLevel(gr, prof) {
@@ -318,7 +368,8 @@
     nodes.forEach(n => { const t = n.tags || {}; if (t.highway === 'elevator') elev++; if (t.kerb || t.barrier === 'kerb') kerb++; });
     const wc = pois.filter(p => p.tags.wheelchair && !p.tags.railway && p.tags.highway !== 'elevator').length;
     const named = pois.filter(p => p.tags.name && !p.tags.railway).length;
-    return { named, km: len / 1000, edges: edges.length, surface: surf / len, sidewalk: sidewalk / len, tactile: tactile / len, incline: incline / len, grade: dem / len, steps, elevators: elev, kerbs: kerb, wheelchairPlaces: wc };
+    let walkKnown = 0; edges.forEach(e => { if (walkwayOf(e.tags).src === 'osm') walkKnown += e.len; });
+    return { named, km: len / 1000, edges: edges.length, walkKnown: walkKnown / len, surface: surf / len, sidewalk: sidewalk / len, tactile: tactile / len, incline: incline / len, grade: dem / len, steps, elevators: elev, kerbs: kerb, wheelchairPlaces: wc };
   }
 
 
@@ -337,6 +388,6 @@
   }
 
   const api = { PROFILES, fromCompact, mergeProfiles, dist, bboxOf, graphQuery, overpass, buildGraph, decodeDem, tileXY, demUrl, makeDemSampler, computeGrades, parseIncline,
-    edgeCost, nodeBlocked, nearestNode, route, gradeLevel, coverage, WALK_HW };
+    edgeCost, nodeBlocked, nearestNode, route, gradeLevel, coverage, surfaceOf, walkwayOf, WALK_HW };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RouteCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

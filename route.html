@@ -74,6 +74,16 @@ a{color:var(--accent)}
 .chip.mid{background:var(--warn-soft);color:var(--warn)}
 @media (prefers-color-scheme: dark){.chip.bad{color:#ff8a80}}
 .rnote{font-size:12px;color:var(--faint);margin-top:6px}
+.look{margin-top:10px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:6px 8px;align-items:center;font-size:12px}
+.look .lb{color:var(--sub)}
+.look .bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--fill)}
+.look .bar i{display:block;height:100%}
+.look .bar i.est{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.55) 0 2px,transparent 2px 5px)}
+@media (prefers-color-scheme: dark){.look .bar i.est{background-image:repeating-linear-gradient(135deg,rgba(0,0,0,.45) 0 2px,transparent 2px 5px)}}
+.look .tx{grid-column:2;color:var(--sub);margin-top:-3px;font-variant-numeric:tabular-nums}
+.look svg{display:block;width:100%;height:40px}
+.look .elv{display:flex;justify-content:space-between;color:var(--faint);font-size:11px;margin-top:-2px}
+
 .rbtns{display:flex;gap:8px;margin-top:10px}
 .rbtns button{flex:1;padding:9px;border-radius:var(--r-s);background:var(--fill);font-weight:600;font-size:13px;color:var(--accent)}
 
@@ -130,7 +140,8 @@ a.rowlink{display:flex;justify-content:space-between;padding:12px 16px;color:inh
 .pop button{display:block;width:100%;text-align:left;padding:7px 2px;color:var(--accent);font-weight:600}
 .pop button + button{border-top:.5px solid #ddd}
 .maplibregl-ctrl-attrib{font-size:10px}
-.maplibregl-ctrl-bottom-right{bottom:var(--attr-b,120px)}
+.maplibregl-ctrl-bottom-left{bottom:var(--attr-b,120px);left:54px;right:96px}
+.maplibregl-ctrl-bottom-left .maplibregl-ctrl-attrib{max-width:100%}
 @media (prefers-color-scheme: dark){.maplibregl-ctrl-attrib{background:rgba(30,30,32,.7)!important;color:#aaa}.maplibregl-ctrl-attrib a{color:#ccc}.maplibregl-ctrl-attrib-button{filter:invert(1)}}
 .toast{position:fixed;left:50%;top:calc(120px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;padding:8px 14px;border-radius:var(--r);font-size:13px;opacity:0;transition:opacity .2s;z-index:3000;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
@@ -173,17 +184,21 @@ a.rowlink{display:flex;justify-content:space-between;padding:12px 16px;color:inh
 <script src="config.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-<script src="map-style.js?v=1"></script>
+<script src="map-style.js?v=2"></script>
 <script>
 // WebGL が使えない端末（古い機種など）では、前の版（地理院タイルの地図）を開く
 (function(){
   var ok = false;
   try { var c = document.createElement('canvas'); ok = !!(window.maplibregl && window.QuietMap && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) {}
-  if (!ok) location.replace('route-classic.html' + location.search + location.hash);
+  if (!ok) toClassic(window.maplibregl ? 'webgl' : 'lib');
 })();
+function toClassic(why){
+  var q = new URLSearchParams(location.search); q.set('why', why);
+  location.replace('route-classic.html?' + q.toString() + location.hash);
+}
 </script>
 <script src="sensory-core.js?v=3"></script>
-<script src="route-core.js?v=2"></script>
+<script src="route-core.js?v=3"></script>
 <script>
 const $ = id => document.getElementById(id);
 const RC = window.RouteCore, SC = window.SensoryCore;
@@ -211,10 +226,13 @@ const map = new maplibregl.Map({
 });
 map.touchZoomRotate.disableRotation();
 // 地図データが読めないとき（配信元の不調など）は前の版の地図に切り替える
-let mapErr = 0, tilesOk = false;
-map.on('sourcedata', e => { if (e.sourceId === 'omt' && e.isSourceLoaded) tilesOk = true; });
-map.on('error', e => { if (!tilesOk && ++mapErr >= 5) location.replace('route-classic.html' + location.search + location.hash); });
-map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '坂：国土地理院の標高' }), 'bottom-right');
+// 15秒たっても地図データが1枚も届かず、地図データの読み込みで失敗が出ているときだけ切り替える
+let tileErr = 0, tilesOk = false;
+map.on('sourcedata', e => { if (e.sourceId === 'omt' && (e.tile || e.isSourceLoaded)) tilesOk = true; });
+map.on('error', e => { const u = String((e.error && (e.error.url || e.error.message)) || ''); if (e.sourceId === 'omt' || /openfreemap/.test(u)) tileErr++; });
+setTimeout(() => { if (!tilesOk && tileErr > 0 && !/[?&]vector=1/.test(location.search)) toClassic('tiles'); }, 15000);
+map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '坂：国土地理院の標高' }), 'bottom-left');
+map.once('load', () => { const a = document.querySelector('.maplibregl-ctrl-attrib'); if (a) a.classList.remove('maplibregl-compact-show'); });
 const EMPTY = { type: 'FeatureCollection', features: [] };
 let mapReady = false; const pendingGeo = {};
 function setGeo(id, fc){ if (mapReady) map.getSource(id).setData(fc); else pendingGeo[id] = fc; }
@@ -422,6 +440,38 @@ $('slopeBtn').addEventListener('click', () => {
 
 // ===== 下のカード =====
 const fmtLen = m => m < 1000 ? Math.round(m / 10) * 10 + 'm' : (m / 1000).toFixed(1) + 'km';
+// 道のようす：高さのグラフと、坂・路面・歩く場所の割合
+function lookHtml(r){
+  const L = r.roadLen || 1, P = v => Math.round(v / L * 100);
+  const bar = parts => '<div class="bar">' + parts.filter(p => p[0] > 0).map(p => '<i class="' + (p[2] ? 'est' : '') + '" style="width:' + (p[0] / L * 100).toFixed(2) + '%;background-color:' + p[1] + '"></i>').join('') + '</div>';
+  const tx = items => items.filter(i => i[1] > 0).map(i => i[0] + ' ' + i[1] + '%').join('・');
+  let h = '<div class="look">';
+  const e = r.elev || [];
+  if (e.length > 2) {
+    const xs = e.map(p => p[0]), hs = e.map(p => p[1]), x1 = Math.max(1, xs[xs.length - 1]);
+    const lo = Math.min(...hs), hi = Math.max(...hs), span = Math.max(4, hi - lo), base = lo - (span - (hi - lo)) / 2;
+    const pt = p => (p[0] / x1 * 300).toFixed(1) + ',' + (38 - (p[1] - base) / span * 34).toFixed(1);
+    const line = e.map(pt).join(' ');
+    h += '<span class="lb">高さ</span><div><svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-label="道の高さ"><polygon points="0,40 ' + line + ' 300,40" fill="var(--accent-soft)"/><polyline points="' + line + '" fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>'
+      + '<div class="elv"><span>出発 ' + Math.round(hs[0]) + 'm</span><span>' + (hi - lo < 1 ? 'ほぼ平ら' : '高低差 ' + Math.round(hi - lo) + 'm') + '</span><span>到着 ' + Math.round(hs[hs.length - 1]) + 'm</span></div></div>';
+  }
+  const b = r.slopeBins || [0, 0, 0, 0], lim = r.slopeLimits || [2, 5, 8];
+  h += '<span class="lb">坂</span>' + bar([[b[0], 'rgba(52,120,214,.45)'], [b[1], 'var(--lv0)'], [b[2], 'var(--lv1)'], [b[3], 'var(--lv2)']])
+    + '<span class="tx">' + tx([['平ら', P(b[0])], ['ゆるい坂', P(b[1])], ['少しきつい坂', P(b[2])], ['きつい坂', P(b[3])]]) + '</span>';
+  const sf = r.surface;
+  if (sf) {
+    const est = sf.paved[1] + sf.rough[1] + sf.unpaved[1];
+    h += '<span class="lb">路面</span>' + bar([[sf.paved[0], '#8a9aa6'], [sf.paved[1], '#8a9aa6', 1], [sf.rough[0], 'var(--lv1)'], [sf.rough[1], 'var(--lv1)', 1], [sf.unpaved[0], 'var(--lv2)'], [sf.unpaved[1], 'var(--lv2)', 1]])
+      + '<span class="tx">' + tx([['舗装', P(sf.paved[0] + sf.paved[1])], ['でこぼこ', P(sf.rough[0] + sf.rough[1])], ['舗装なし', P(sf.unpaved[0] + sf.unpaved[1])]]) + (est > 0 ? '（うち推定 ' + P(est) + '%）' : '') + '</span>';
+  }
+  const ww = r.walkway;
+  if (ww) {
+    const est = ww.walk[1] + ww.sidewalk[1] + ww.shared[1];
+    h += '<span class="lb">歩く所</span>' + bar([[ww.walk[0], '#3f9e6e'], [ww.walk[1], '#3f9e6e', 1], [ww.sidewalk[0], '#5b8fd6'], [ww.sidewalk[1], '#5b8fd6', 1], [ww.shared[0], 'var(--lv1)'], [ww.shared[1], 'var(--lv1)', 1]])
+      + '<span class="tx">' + tx([['歩行者の道', P(ww.walk[0] + ww.walk[1])], ['歩道あり', P(ww.sidewalk[0] + ww.sidewalk[1])], ['車と同じ道', P(ww.shared[0] + ww.shared[1])]]) + (est > 0 ? '（うち推定 ' + P(est) + '%）' : '') + '</span>';
+  }
+  return h + '</div>';
+}
 function drawBottom(){
   let h = '';
   if (loadState === 'error') h = '<div class="hint">' + esc(loadMsg) + '</div><div class="rbtns"><button data-act="reload">読み込み直す</button></div>';
@@ -443,10 +493,13 @@ function drawBottom(){
     Object.keys(r.warnCount).filter(w => !/坂|階段/.test(w)).forEach(w => chips.push('<span class="chip mid">' + esc(w) + '</span>'));
     const nearSt = stations.filter(s => s.area === area && (RC.dist(s.lat ? [s.lat, s.lng] : [0, 0], to.ll) < 150 || RC.dist([s.lat, s.lng], from.ll) < 150));
     nearSt.forEach(s => chips.push('<span class="chip ' + (s.level === 2 ? 'bad' : s.level === 1 ? 'mid' : '') + '" data-st="' + s.id + '">' + esc(s.name) + ' ›</span>'));
-    const unk = Math.round(r.unknownSurfaceRatio * 100);
+    if (r.climb >= 1) chips.push('<span class="chip">上り 計' + Math.round(r.climb) + 'm</span>');
+    if (r.crossings) chips.push('<span class="chip">横断 ' + r.crossings + '回' + (r.signals ? '（信号 ' + r.signals + '）' : '') + '</span>');
+    if (r.kerbs) chips.push('<span class="chip mid">段差の印 ' + r.kerbs + 'か所</span>');
     h = '<div class="rt"><b>約' + r.minutes + '分</b><span>' + fmtLen(r.len) + '・' + esc(to.name) + 'まで</span><button class="x" data-act="clear" aria-label="やめる">✕</button></div>'
       + '<div class="chips">' + chips.join('') + '</div>'
-      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。時間は時速' + (prof.speed * 3.6).toFixed(1) + 'kmで計算しています。坂は国土地理院の標高からの目安で、路面の情報がまだない区間が' + unk + '%あります。</div>'
+      + lookHtml(r)
+      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。時間は時速' + (prof.speed * 3.6).toFixed(1) + 'kmで計算しています。坂は国土地理院の標高（5mごと）から計算しています。斜線は、地図に書かれていないため道の種類から推定した部分です。</div>'
       + '<div class="rbtns"><button data-act="prof">条件を変える</button><button data-act="report">この道を報告</button></div>';
   }
   $('bottomBody').innerHTML = h;
@@ -596,7 +649,7 @@ function drawSheet(data){
     const c = graph ? RC.coverage(graph) : null, pct = v => Math.round(v * 100) + '%';
     h = head('この地図について') + '<div class="lead">道の形はOpenStreetMap、坂は国土地理院の標高、駅は公開されている案内から作っています。坂は地面の高さから出した目安で、橋や地下道はおおよそです。</div>'
       + '<div class="sec">' + AREAS[area].name + 'のまわりに入っている情報</div>'
-      + (c ? '<div class="cov"><span>道の長さ</span><span>' + c.km.toFixed(0) + 'km</span><span>坂がわかる道</span><span>' + pct(c.grade) + '</span><span>路面がわかる道</span><span>' + pct(c.surface) + '</span><span>歩道として描かれた道</span><span>' + pct(c.sidewalk) + '</span><span>点字ブロックがわかる道</span><span>' + pct(c.tactile) + '</span><span>階段</span><span>' + c.steps + 'か所</span><span>エレベーター</span><span>' + c.elevators + 'か所</span><span>縁石・段差の印</span><span>' + c.kerbs + 'か所</span><span>車椅子で入れるかわかる場所</span><span>' + c.wheelchairPlaces + 'か所</span><span>確認済みの報告</span><span>' + reports.length + '件</span></div>'
+      + (c ? '<div class="cov"><span>道の長さ</span><span>' + c.km.toFixed(0) + 'km</span><span>坂がわかる道</span><span>' + pct(c.grade) + '</span><span>路面が書かれた道</span><span>' + pct(c.surface) + '（残りは推定）</span><span>歩く場所が書かれた道</span><span>' + pct(c.walkKnown) + '（残りは推定）</span><span>点字ブロックがわかる道</span><span>' + pct(c.tactile) + '</span><span>階段</span><span>' + c.steps + 'か所</span><span>エレベーター</span><span>' + c.elevators + 'か所</span><span>縁石・段差の印</span><span>' + c.kerbs + 'か所</span><span>車椅子で入れるかわかる場所</span><span>' + c.wheelchairPlaces + 'か所</span><span>確認済みの報告</span><span>' + reports.length + '件</span></div>'
         : '<div class="lead">読み込みが終わると出ます。</div>')
       + '<div class="sec">足りない情報の集め方</div><ul class="plan">'
       + '<li><b>報告ボタン</b>右下の「報告」で、段差・路面・止まっているエレベーター・店の入口などを送れます。確認したものから地図と道選びに入れます。</li>'
@@ -605,7 +658,7 @@ function drawSheet(data){
       + '<li><b>OpenStreetMapに書く</b>集めた段差や路面をOpenStreetMapにも入れると、この地図にも、ほかの地図アプリにも出ます。</li>'
       + '<li><b>駅の案内を見直す</b>駅の情報は公式の案内から写しているので、ときどき確かめ直します。</li></ul>'
       + '<a class="rowlink" href="app.html">音・人混みの地図 <span>›</span></a><a class="rowlink" href="about.html">感覚マップについて <span>›</span></a><a class="rowlink" href="reports-admin.html">報告の確認（管理者だけ）<span>›</span></a>'
-      + '<div class="src">地図：OpenFreeMap、© OpenMapTiles、© OpenStreetMap 協力者。標高：国土地理院。駅：らくらくおでかけネット。</div>';
+      + '<div class="src">いまは新しい地図（ベクター地図）で表示しています。地図：OpenFreeMap、© OpenMapTiles、© OpenStreetMap 協力者。標高：国土地理院。駅：らくらくおでかけネット。</div>';
   }
   const b = $('sheetBody'); b.innerHTML = h;
   b.querySelectorAll('[data-close]').forEach(x => x.addEventListener('click', closeSheet));
@@ -670,7 +723,7 @@ drawProf(); drawBottom();
 loadStations().then(() => { ensureFrom(); });
 loadReports(); loadArea(area); loadSensory();
 if (!profKeys) setTimeout(() => openSheet('prof'), 300);
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
 </script>
 </body>
 </html>

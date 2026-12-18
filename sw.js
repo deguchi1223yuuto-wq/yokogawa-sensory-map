@@ -1,6 +1,6 @@
 // 横川 感覚マップ：ホーム画面から開いたときの読み込みを速くし、電波が弱くても画面だけは出す
 // データ（Supabase）と道路の形（Overpass）はキャッシュしない（道の形はページ側で端末に保存）。中身を変えたら VERSION を上げる
-const VERSION = 'ysm-v12';
+const VERSION = 'ysm-v13';
 const SHELL = ['./app.html', './sensory-core.js', './config.js', './manifest.webmanifest', './about.html', './events.json', './route.html', './route-core.js', './map-style.js', './route-classic.html', './stations.json', './icons/icon-192.png', './icons/icon-512.png'];
 const CDN = ['cdn.jsdelivr.net', 'cyberjapandata.gsi.go.jp'];
 
@@ -15,8 +15,8 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
-    // 自分のページ：まず新しいものを取りに行き、だめならキャッシュ
-    e.respondWith(fetch(req).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res; })
+    // 自分のページ：毎回サーバーに新しい版があるか確かめ（no-cache）、つながらないときだけキャッシュ
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); return res; })
       .catch(() => caches.match(req, { ignoreSearch: true })));
     return;
   }

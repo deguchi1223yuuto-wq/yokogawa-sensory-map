@@ -254,7 +254,7 @@ audio{width:100%;height:36px;margin-top:8px}
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
-<script src="map-style.js?v=1"></script>
+<script src="map-style.js?v=2"></script>
 <script src="sensory-core.js?v=3"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -708,7 +708,7 @@ updateStyleBtn(); refresh();
 if (style === 'roads') ensureRoads();
 Promise.all([loadRealRows(true), loadEvents()]).then(() => { rebuild(); fitData(); });
 window.addEventListener('resize', layout);
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
 </script>
 </body>
 </html>
