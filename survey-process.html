@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>まち歩き調査のデータを地図に戻す（係の画面）</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--text:#22252a;--sub:#5d636b;--line:#e2e0d8;--accent:#2f6f6a;--soft:#e6f0ee;--danger:#a3412f;--on:#2f6f6a}
+@media (prefers-color-scheme: dark){:root{--bg:#16181b;--card:#1f2226;--text:#eceae4;--sub:#a3a8ae;--line:#33373c;--accent:#7cc4bb;--soft:#20302e;--danger:#e08a78;--on:#3f8f88}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6}
+main{max-width:920px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 10px}
+h2{font-size:17px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 12px}
+input[type=email],input[type=password],select{font:inherit;width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);margin:4px 0 10px}
+button{font:inherit;border:none;border-radius:10px;padding:10px 14px;background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:var(--soft);color:var(--text)}
+button:disabled{opacity:.45;cursor:default}
+.small{font-size:13px;color:var(--sub)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.daylist button{margin:0 6px 6px 0}
+.daylist button.sel{outline:3px solid var(--accent);outline-offset:1px}
+ol.steps{margin:6px 0 10px;padding-left:22px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+.prog{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin:8px 0}
+.prog i{display:block;height:100%;background:var(--accent);width:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0}
+.stats div{background:var(--soft);border-radius:10px;padding:8px 10px}
+.stats b{display:block;font-size:20px}
+/* 写真の確かめ */
+.rev{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
+@media (max-width:760px){.rev{grid-template-columns:1fr}}
+.ph{position:relative;background:#111;border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:70vh}
+.ph img{width:100%;height:100%;object-fit:contain;display:block}
+.ph .tag{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:2px 8px;border-radius:8px}
+.mini{height:170px;border-radius:10px;overflow:hidden;margin-top:8px}
+.grp{margin:0 0 10px}
+.grp .lb{font-size:13px;color:var(--sub);margin-bottom:4px}
+.opts{display:flex;gap:6px;flex-wrap:wrap}
+.opts button{background:var(--soft);color:var(--text);padding:9px 12px}
+.opts button.on{background:var(--on);color:#fff}
+.opts kbd{font-size:11px;opacity:.7;margin-left:4px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.caut{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.caut img{width:120px;height:160px;object-fit:cover;border-radius:8px;background:#111}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>調査のデータを地図に戻す</h1>
+<p class="small">まち歩き調査で届いた写真と音を調べて、道ごとの音の大きさと路面を地図（道しるべマップ）に出します。音声と写真はこのパソコンの中だけで調べ、外には出しません。保存するのは、道ごとにまとめた数字と、人が確かめた路面の情報だけです。</p>
+
+<div class="card" id="login">
+  <h2>ログイン</h2>
+  <p class="small">係の画面と同じ、管理者のアカウントで入ります。</p>
+  <input id="email" type="email" placeholder="メールアドレス" autocomplete="username">
+  <input id="pw" type="password" placeholder="パスワード" autocomplete="current-password">
+  <button id="loginBtn">ログイン</button>
+  <p id="loginMsg" class="small"></p>
+</div>
+
+<div id="panel" hidden>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">1. 調査の日を選ぶ</h2><button class="ghost" id="logout">ログアウト</button></div>
+    <div class="daylist" id="days"></div>
+    <p class="small" id="dayMsg"></p>
+    <div class="row"><button class="ghost" id="sampleBtn">見本のデータで試す</button><span class="small">本物のデータがなくても、架空の調査で流れを試せます。選んだ調査の日がなければ、横川駅のまわりの道を使います。</span></div>
+  </div>
+
+  <div class="card" id="cFolder" hidden>
+    <h2>2. 届いたデータのフォルダを選ぶ</h2>
+    <ol class="steps small">
+      <li>Googleドライブで「横川まち歩き調査（送られたデータ）」のフォルダを右クリックし、「ダウンロード」を押します。</li>
+      <li>しばらくすると zip ファイルが届きます（大きいときは何個かに分かれます）。ダブルクリックして開きます。</li>
+      <li>下の「フォルダを選ぶ」で、開いたフォルダを選びます。分かれていたら、もう一度押して全部選びます。</li>
+    </ol>
+    <div class="row"><label><button id="pickBtn" type="button">フォルダを選ぶ</button></label><input id="pick" type="file" webkitdirectory multiple hidden></div>
+    <div id="devs"></div>
+  </div>
+
+  <div class="card" id="cAudio" hidden>
+    <h2>3. 音を調べる</h2>
+    <p class="small">録音から1秒ごとの音の大きさ（A特性の目安）を出し、歩いた位置と合わせて、約10mの道の区間ごと・1時間ごとにまとめます。話し声らしい秒は外し、「20秒静かに」の時間はとくに大事に使います。1時間分の録音で1〜2分ほどかかります。</p>
+    <button id="audioBtn">音を調べる</button>
+    <div class="prog" hidden id="aProg"><i></i></div>
+    <p class="small" id="aMsg"></p>
+    <div class="stats" id="aStats"></div>
+  </div>
+
+  <div class="card" id="cPhoto" hidden>
+    <h2>4. 写真で路面を確かめる</h2>
+    <p class="small">道を約30mずつに分け、それぞれ一番よく写った写真を出します。前のまとまりと同じ答えが初めから入っているので、合っていれば「確かめた」を押すだけです。キーボードでも答えられます（数字の1〜3、q・w・e、t・s・n、Enter）。途中でやめても、このパソコンに残ります。</p>
+    <div class="row" style="justify-content:space-between"><b id="pCount"></b><span class="small" id="pLeft"></span></div>
+    <div class="prog"><i id="pBar"></i></div>
+    <div class="rev" id="rev">
+      <div>
+        <div class="ph"><img id="pImg" alt="確かめる写真"><span class="tag" id="pTag"></span></div>
+      </div>
+      <div>
+        <div class="grp"><div class="lb">路面</div><div class="opts" data-g="surface">
+          <button data-v="paved">舗装<kbd>1</kbd></button><button data-v="rough">でこぼこ（タイル・石畳）<kbd>2</kbd></button><button data-v="unpaved">舗装なし（砂利・土）<kbd>3</kbd></button></div></div>
+        <div class="grp"><div class="lb">歩く所</div><div class="opts" data-g="walkway">
+          <button data-v="walk">歩行者の道<kbd>q</kbd></button><button data-v="sidewalk">歩道あり<kbd>w</kbd></button><button data-v="shared">車と同じ道<kbd>e</kbd></button></div></div>
+        <div class="grp"><div class="lb">あるもの（あれば押す）</div><div class="opts" data-g="flags">
+          <button data-v="tactile">点字ブロック<kbd>t</kbd></button><button data-v="step">段差<kbd>s</kbd></button><button data-v="narrow">せまい・物が多い<kbd>n</kbd></button></div></div>
+        <div class="nav">
+          <button id="pOk">確かめた・次へ <kbd>Enter</kbd></button>
+          <button class="ghost" id="pUnsure">写真ではわからない <kbd>x</kbd></button>
+          <button class="ghost" id="pAlt">別の写真 <kbd>p</kbd></button>
+          <button class="ghost" id="pBack">前へ <kbd>←</kbd></button>
+        </div>
+        <div class="mini" id="mini"></div>
+        <p class="small" id="pInfo"></p>
+      </div>
+    </div>
+    <p class="small" id="pDone" hidden>すべてのまとまりを確かめました。</p>
+    <details id="cautBox" hidden><summary>「ここ注意」の写真（<span id="cautN"></span>枚）を報告にする</summary>
+      <p class="small">参加者が「ここ注意」を押したときの写真です。種類を選ぶと、保存のときに道しるべマップの報告（確認待ち）として送ります。報告の確認画面で承認すると地図に出ます。</p>
+      <div id="cautList"></div>
+    </details>
+  </div>
+
+  <div class="card" id="cSave" hidden>
+    <h2>5. 地図に出す</h2>
+    <p class="small" id="sMsg"></p>
+    <div class="row">
+      <button id="saveBtn">保存して地図に出す</button>
+      <button class="ghost" id="dlBtn">結果をファイルで保存</button>
+      <a id="viewLink" href="survey-results.html" class="small">結果の地図を見る</a>
+    </div>
+    <p class="small" id="sDone"></p>
+  </div>
+</div>
+</main>
+<script src="config.js?v=5"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="route-core.js?v=4"></script>
+<script src="survey-core.js?v=2"></script>
+<script src="survey-process-core.js?v=1"></script>
+<script src="survey-sample.js?v=1"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const SC = window.SurveyCore, SP = window.SurveyProcess, SS = window.SurveySample, RC = window.RouteCore || window.RC, cfg = window.SENSORY_CONFIG || {};
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tiles = () => L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 18, attribution: '地理院タイル ｜ 道の形 © OpenStreetMap 協力者' });
+const SAMPLE_CENTER = [34.41095, 132.45015]; // JR横川駅のあたり
+
+// ===== 途中の結果をこのパソコンに残す（IndexedDB）=====
+const IDB = (() => {
+  let p = null;
+  const db = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('ysm-process', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('kv', mode), s = t.objectStore('kv'), q = fn(s); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+  return { get: k => tx('readonly', s => s.get(k)).catch(() => null), set: (k, v) => tx('readwrite', s => s.put(v, k)).catch(() => null) };
+})();
+
+// ===== ログイン =====
+async function isAdmin() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return false;
+  const { data } = await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle();
+  return !!data;
+}
+async function showPanel() {
+  if (await isAdmin()) { $('login').hidden = true; $('panel').hidden = false; loadDays(); }
+  else { const { data: { user } } = await sb.auth.getUser(); if (user) { $('loginMsg').textContent = 'このアカウントは管理者に登録されていません。'; await sb.auth.signOut(); } }
+}
+$('loginBtn').onclick = async () => {
+  $('loginMsg').textContent = 'ログイン中…';
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
+  if (error) { $('loginMsg').textContent = 'ログインできませんでした：' + error.message; return; }
+  $('loginMsg').textContent = ''; showPanel();
+};
+$('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+// ===== 状態 =====
+// day: { id, title, roads }、devs: 端末ごと { key, team, device, mf, files(Map 相対パス→File), sample }
+let days = [], day = null, devs = [], secs = [], soundRows = [], st = [], stPh = [], answers = {}, cur = 0, alt = 0, cautions = [], cautKinds = {}, isSample = false;
+const dayKey = () => isSample ? 'sample:' + (day.id || 'yokogawa') : day.id;
+
+async function loadDays() {
+  const { data, error } = await sb.from('survey_days').select('id,title,day,code,active,created_at').order('created_at', { ascending: false });
+  days = data || [];
+  const box = $('days'); box.innerHTML = '';
+  if (error) { $('dayMsg').textContent = '調査の日を読み込めませんでした：' + error.message; return; }
+  if (!days.length) { $('dayMsg').textContent = 'まだ調査の日がありません。係の画面（survey-admin.html）で作ると、ここに出ます。'; return; }
+  days.forEach(d => {
+    const b = document.createElement('button'); b.className = 'ghost';
+    b.textContent = d.title + (d.day ? '（' + d.day + '）' : '') + (d.active ? '' : '・終了');
+    b.onclick = () => chooseDay(d.id, b); box.appendChild(b);
+  });
+  $('dayMsg').textContent = '';
+}
+async function chooseDay(id, btn) {
+  document.querySelectorAll('#days button').forEach(b => b.classList.toggle('sel', b === btn));
+  $('dayMsg').textContent = '道の区間を読み込み中…';
+  const { data, error } = await sb.from('survey_days').select('id,title,day,roads').eq('id', id).single();
+  if (error || !data) { $('dayMsg').textContent = '読み込めませんでした：' + (error ? error.message : ''); return; }
+  resetAll(); isSample = false; day = data;
+  $('dayMsg').textContent = '道の区間 ' + day.roads.length + '（' + (SC.totalLen(day.roads) / 1000).toFixed(1) + 'km）';
+  $('cFolder').hidden = false;
+  $('viewLink').href = 'survey-results.html?day=' + encodeURIComponent(day.id);
+}
+function resetAll() {
+  devs = []; secs = []; soundRows = []; st = []; stPh = []; answers = {}; cur = 0; cautions = []; cautKinds = {};
+  ['cAudio', 'cPhoto', 'cSave'].forEach(id => $(id).hidden = true);
+  $('devs').innerHTML = ''; $('aStats').innerHTML = ''; $('aMsg').textContent = ''; $('sDone').textContent = '';
+}
+
+// ===== 2. フォルダを読む =====
+$('pickBtn').onclick = () => $('pick').click();
+$('pick').onchange = async () => {
+  const files = Array.from($('pick').files || []); $('pick').value = '';
+  if (!files.length) return;
+  const byPath = new Map(); files.forEach(f => byPath.set(f.webkitRelativePath || f.name, f));
+  const found = [], other = new Set();
+  for (const [p, f] of byPath) {
+    const parts = p.split('/');
+    if (parts[parts.length - 1] !== 'manifest.json' || parts.length < 4) continue;
+    const dId = parts[parts.length - 4], team = parts[parts.length - 3], device = parts[parts.length - 2];
+    if (dId !== day.id) { other.add(dId); continue; }
+    let mf; try { mf = JSON.parse(await f.text()); } catch (e) { continue; }
+    const dir = parts.slice(0, -1).join('/') + '/', own = new Map();
+    for (const [q, g] of byPath) if (q.startsWith(dir)) own.set(q.slice(dir.length), g);
+    const key = team + '/' + device, old = devs.find(d => d.key === key);
+    if (old) own.forEach((g, q) => old.files.set(q, g)); else found.push({ key, team, device, mf, files: own });
+  }
+  devs = devs.concat(found);
+  // 分かれた zip の、manifest のないフォルダの写真・音声も拾う
+  for (const [p, f] of byPath) {
+    const m = p.match(/(?:^|\/)([0-9a-f-]{36})\/([A-Z0-9]{5,10})\/([a-z0-9]{4,40})\/((?:photos|audio)\/[^/]+)$/);
+    if (!m || m[1] !== day.id) continue;
+    const d = devs.find(x => x.key === m[2] + '/' + m[3]); if (d && !d.files.has(m[4])) d.files.set(m[4], f);
+  }
+  showDevs(other);
+};
+function showDevs(other) {
+  const rows = devs.map(d => {
+    const mf = d.mf, ph = (mf.photos || []).filter(p => d.sample || d.files.has(p.file)).length, au = (mf.audio || []).filter(a => d.sample || d.files.has(a.file)).length;
+    const mins = mf.track && mf.track.length ? Math.round((mf.track[mf.track.length - 1][0] - mf.track[0][0]) / 60000) : 0;
+    return '<tr><td>' + esc(d.team) + '</td><td>' + esc(d.device) + '</td><td>' + mins + '分</td><td>' + ph + ' / ' + (mf.photos || []).length + '</td><td>' + au + ' / ' + (mf.audio || []).length + '</td><td>' + (mf.calibration ? '済み' : 'なし') + '</td></tr>';
+  }).join('');
+  $('devs').innerHTML = devs.length ? '<table><tr><th>チーム</th><th>端末</th><th>歩いた時間</th><th>写真</th><th>音声</th><th>音合わせ</th></tr>' + rows + '</table>'
+    + '<p class="small">写真と音声は「見つかった数 / 送られた数」です。足りないときは、分かれた zip を開いたフォルダも選んでください。</p>'
+    : '<p class="small">この調査の日のデータが見つかりませんでした。' + (other && other.size ? 'ほかの調査の日のデータ（' + other.size + '日分）はありました。上で調査の日を選び直してください。' : '「横川まち歩き調査（送られたデータ）」のフォルダを選んでください。') + '</p>';
+  if (devs.length) { $('cAudio').hidden = false; preparePhotos(); }
+}
+
+// ===== 見本 =====
+$('sampleBtn').onclick = async () => {
+  $('sampleBtn').disabled = true;
+  try {
+    let d = day;
+    if (!d) {
+      $('dayMsg').textContent = '見本に使う道（横川駅のまわり）を読み込み中…';
+      const c = SAMPLE_CENTER, dy = 0.0036, dx = 0.0044, area = [[c[0] - dy, c[1] - dx], [c[0] + dy, c[1] - dx], [c[0] + dy, c[1] + dx], [c[0] - dy, c[1] + dx]];
+      const json = await RC.overpass(SC.roadsQuery(area));
+      d = { id: null, title: '見本（横川駅のまわり）', roads: SC.piecesFromOverpass(json, area, 10) };
+    }
+    resetAll(); isSample = true; day = d;
+    const S = SS.make({ id: day.id || '00000000-0000-0000-0000-000000000000', roads: day.roads }, { teams: 3, perTeam: 2, minutes: 25, start: Date.now() - 3 * 3600e3 });
+    devs = S.devices.map(x => ({ key: x.manifest.team + '/' + x.manifest.device, team: x.manifest.team, device: x.manifest.device, mf: x.manifest, files: new Map(), sample: x.secs }));
+    $('dayMsg').textContent = '見本：' + day.title + '。架空の6台の端末が25分ずつ歩いたことにしています。音は録音のかわりに作った数字を使います。保存すると「見本」の印がつき、本物の地図には出ません。';
+    $('cFolder').hidden = true; $('viewLink').href = 'survey-results.html?sample=1';
+    showDevs();
+  } catch (e) { $('dayMsg').textContent = '見本を作れませんでした：' + (e.message || e); }
+  $('sampleBtn').disabled = false;
+};
+
+// ===== 3. 音 =====
+async function decodeRun(blobs, mime) {
+  const buf = await new Blob(blobs, { type: mime || '' }).arrayBuffer();
+  const ctx = new OfflineAudioContext(1, 1, 48000);
+  const ab = await ctx.decodeAudioData(buf);
+  let pcm = ab.getChannelData(0);
+  if (ab.numberOfChannels > 1) { const o = new Float32Array(ab.length); for (let c = 0; c < ab.numberOfChannels; c++) { const ch = ab.getChannelData(c); for (let i = 0; i < o.length; i++) o[i] += ch[i] / ab.numberOfChannels; } pcm = o; }
+  return { pcm, fs: ab.sampleRate, dur: ab.duration };
+}
+$('audioBtn').onclick = async () => {
+  $('audioBtn').disabled = true; $('aProg').hidden = false;
+  const bar = $('aProg').firstElementChild, idx = SC.pieceIndex(day.roads);
+  secs = []; let done = 0, fails = 0, total = 0;
+  const jobs = [];
+  devs.forEach(d => SP.groupRuns(d.mf.audio).forEach(g => jobs.push({ d, g })));
+  total = jobs.length;
+  const perDev = new Map();
+  for (const { d, g } of jobs) {
+    const mf = d.mf, track = SP.trackRows(mf), quiet = SP.quietWindows(mf), cal = SP.calibOf(mf);
+    $('aMsg').textContent = '調べています：' + d.team + ' / ' + d.device + '（' + (done + 1) + ' / ' + total + '）';
+    let lv = null;
+    try {
+      if (d.sample) {
+        const s0 = g.chunks[0].t0, s1 = g.chunks[g.chunks.length - 1].t1;
+        lv = d.sample.filter(s => s.t >= s0 && s.t < s1).map(s => ({ la: s.dbfs, fmax: s.fmaxfs, vr: s.vr }));
+      } else {
+        // かけらが途中で欠けていたら、欠けたところまでで調べる
+        const chunks = []; for (const c of g.chunks) { if (!d.files.has(c.file)) break; chunks.push(c); }
+        if (!chunks.length) throw new Error('missing');
+        const files = chunks.map(c => d.files.get(c.file));
+        const ck = 'lv:' + d.key + ':' + g.run + ':' + files.reduce((s, f) => s + f.size, 0);
+        lv = await IDB.get(ck);
+        if (!lv) {
+          const a = await decodeRun(files, chunks[0].mime);
+          lv = SP.levels(a.pcm, a.fs);
+          await IDB.set(ck, lv);
+        }
+        g.chunks = chunks;
+      }
+      const t0 = SP.runStart(g.chunks, lv.length);
+      const s = SP.secondsOf(lv, t0, track, quiet, cal, d.device);
+      if (!perDev.has(d.key)) perDev.set(d.key, []);
+      perDev.get(d.key).push(...s);
+    } catch (e) { console.warn('audio', d.key, g.run, e); fails++; }
+    done++; bar.style.width = (done / total * 100) + '%';
+    await new Promise(r => setTimeout(r, 0));
+  }
+  perDev.forEach(list => { list.sort((a, b) => a.t - b.t); SP.markVoice(list); secs.push(...list); });
+  SP.assignPieces(idx, secs);
+  soundRows = SP.aggregate(secs, day.roads, day.id);
+  const on = secs.filter(s => s.piece >= 0), qOk = devs.reduce((n, d) => n + SP.quietWindows(d.mf).filter(w => w.ok).length, 0);
+  const lvN = [0, 0, 0, 0]; soundRows.forEach(r => { const l = SP.dbLevel(SP.displayDb(r)); if (l != null) lvN[l]++; });
+  const pieces = new Set(soundRows.map(r => r.piece));
+  $('aStats').innerHTML = [['道の上で測れた時間', Math.round(on.length / 60) + '分'], ['音がわかった道', (SC.totalLen(day.roads, Array.from(pieces)) / 1000).toFixed(1) + 'km'],
+    ['声の入らなかった「静かに」', qOk + '回'], ['話し声として外した', Math.round(secs.filter(s => s.voice).length / Math.max(1, secs.length) * 100) + '%'],
+    ['静か / ふつう / にぎやか / うるさい', lvN.join(' / ')], ['音合わせ済みの端末', devs.filter(d => d.mf.calibration).length + ' / ' + devs.length + '台']]
+    .map(x => '<div>' + esc(x[0]) + '<b>' + esc(x[1]) + '</b></div>').join('');
+  $('aMsg').textContent = '終わりました。' + (fails ? '読めなかった録音が ' + fails + ' 個ありました（欠けているか、壊れています）。' : '') + (devs.some(d => !d.mf.calibration) ? '音合わせをしていない端末は、よくある補正値（+' + SP.OPT.defaultOffset + 'dB）で目安を出しています。' : '');
+  $('audioBtn').disabled = false; $('cSave').hidden = false; updateSave();
+};
+
+// ===== 4. 写真 =====
+async function preparePhotos() {
+  st = SP.stretches(day.roads);
+  const photos = [];
+  cautions = [];
+  devs.forEach(d => (d.mf.photos || []).forEach(p => {
+    if (!d.sample && !d.files.has(p.file)) return;
+    const ph = Object.assign({ key: d.key + '/' + p.file, dev: d }, p);
+    if (p.kind === 'caution') cautions.push(ph); else photos.push(ph);
+  }));
+  // 「ここ注意」は events にもある（写真がないとき）
+  stPh = SP.photosForStretches(day.roads, st, photos);
+  answers = (await IDB.get('ans:' + dayKey())) || {};
+  cautKinds = (await IDB.get('caut:' + dayKey())) || {};
+  cur = stPh.findIndex(s => !answers[s.id]); if (cur < 0) cur = stPh.length ? stPh.length - 1 : 0;
+  $('cPhoto').hidden = !stPh.length && !cautions.length; $('cSave').hidden = false;
+  $('rev').hidden = !stPh.length;
+  drawCautions(); showStretch(); updateSave();
+}
+let draft = null, imgUrl = null, mini = null, miniLayer = null;
+function defaultAnswer(s) {
+  const prev = s.prev != null ? answers[s.prev] : null;
+  if (prev && !prev.unsure) return { surface: prev.surface, walkway: prev.walkway, tactile: prev.tactile, step: false, narrow: false };
+  return { surface: 'paved', walkway: 'sidewalk', tactile: false, step: false, narrow: false };
+}
+async function photoUrl(ph) {
+  if (ph.dev.sample) return samplePhoto(ph);
+  const f = ph.dev.files.get(ph.file); return f ? URL.createObjectURL(f) : '';
+}
+async function showStretch() {
+  const n = stPh.length, doneN = stPh.filter(s => answers[s.id]).length;
+  $('pCount').textContent = '確かめた ' + doneN + ' / ' + n;
+  $('pLeft').textContent = n ? '残りの道 約' + ((n - doneN) * 0.03).toFixed(1) + 'km' : '';
+  $('pBar').style.width = (n ? doneN / n * 100 : 0) + '%';
+  $('pDone').hidden = !(n && doneN === n);
+  if (!n) return;
+  const s = stPh[cur]; alt = alt % s.photos.length;
+  draft = Object.assign({}, answers[s.id] || defaultAnswer(s));
+  const ph = s.photos[alt];
+  if (imgUrl && imgUrl.startsWith('blob:')) URL.revokeObjectURL(imgUrl);
+  imgUrl = await photoUrl(ph); $('pImg').src = imgUrl;
+  const q = ph.quality || {};
+  $('pTag').textContent = (cur + 1) + ' / ' + n + (answers[s.id] ? '・確かめ済み' : '') + (q.ok === false ? '・写りが悪い' : '');
+  $('pInfo').textContent = ph.dev.team + ' / ' + ph.dev.device + '・' + new Date(ph.t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + '・写真 ' + (alt + 1) + ' / ' + s.photos.length;
+  drawDraft(); drawMini(s);
+  // 次の写真を先に読み込む
+  const nx = stPh[cur + 1]; if (nx && !nx.photos[0].dev.sample) { const f = nx.photos[0].dev.files.get(nx.photos[0].file); if (f) { const im = new Image(); const u = URL.createObjectURL(f); im.onload = () => URL.revokeObjectURL(u); im.src = u; } }
+}
+function drawDraft() {
+  document.querySelectorAll('.opts').forEach(box => {
+    const g = box.dataset.g;
+    box.querySelectorAll('button').forEach(b => b.classList.toggle('on', g === 'flags' ? !!draft[b.dataset.v] : draft[g] === b.dataset.v));
+  });
+}
+function drawMini(s) {
+  if (!window.L) return;
+  if (!mini) { mini = L.map('mini', { zoomControl: false, attributionControl: false }); tiles().addTo(mini); }
+  if (miniLayer) miniLayer.remove();
+  const lines = s.pieces.map(i => { const p = day.roads[i]; return [[p[0], p[1]], [p[2], p[3]]]; });
+  miniLayer = L.layerGroup([L.polyline(lines, { color: '#e4572e', weight: 7 }), L.circleMarker([s.photos[alt].lat, s.photos[alt].lng], { radius: 5, color: '#1f5fbf', fillOpacity: 1 })]).addTo(mini);
+  mini.setView(SC.pieceMid(day.roads[s.pieces[0]]), 18);
+}
+document.querySelectorAll('.opts button').forEach(b => b.onclick = () => {
+  const g = b.parentElement.dataset.g;
+  if (g === 'flags') draft[b.dataset.v] = !draft[b.dataset.v]; else draft[g] = b.dataset.v;
+  drawDraft();
+});
+// 答えはすぐ画面に反映し、端末への保存は少しまとめて行う（Enter を続けて押しても飛ばさない）
+let ansTimer = null;
+function answer(unsure) {
+  const s = stPh[cur]; if (!s) return;
+  answers[s.id] = Object.assign({}, draft, { unsure: !!unsure, photo: s.photos[alt].dev.sample ? null : s.photos[alt].key });
+  clearTimeout(ansTimer); const key = 'ans:' + dayKey(); ansTimer = setTimeout(() => IDB.set(key, answers), 400);
+  if (cur < stPh.length - 1) cur++;
+  alt = 0; showStretch(); updateSave();
+}
+$('pOk').onclick = () => answer(false);
+$('pUnsure').onclick = () => answer(true);
+$('pAlt').onclick = () => { alt++; showStretch(); };
+$('pBack').onclick = () => { if (cur > 0) { cur--; alt = 0; showStretch(); } };
+document.addEventListener('keydown', e => {
+  if ($('cPhoto').hidden || !stPh.length || e.target.closest('input,select,textarea,summary')) return;
+  const k = e.key.toLowerCase(), set = (g, v) => { if (g === 'flags') draft[v] = !draft[v]; else draft[g] = v; drawDraft(); };
+  const map = { '1': ['surface', 'paved'], '2': ['surface', 'rough'], '3': ['surface', 'unpaved'], q: ['walkway', 'walk'], w: ['walkway', 'sidewalk'], e: ['walkway', 'shared'], t: ['flags', 'tactile'], s: ['flags', 'step'], n: ['flags', 'narrow'] };
+  if (map[k]) { set(map[k][0], map[k][1]); e.preventDefault(); }
+  else if (k === 'enter') { answer(false); e.preventDefault(); }
+  else if (k === 'x') answer(true);
+  else if (k === 'p') { alt++; showStretch(); }
+  else if (k === 'arrowleft' || k === 'b') $('pBack').onclick();
+  else if (k === 'arrowright') { if (cur < stPh.length - 1) { cur++; alt = 0; showStretch(); } }
+});
+// 「ここ注意」
+const CAUT = [['', '報告にしない'], ['step', '段差がある'], ['narrow', '道がせまい'], ['surface', '路面が悪い'], ['slope', '急な坂'], ['no_curb_cut', '歩道の切り下げがない'], ['tactile_gap', '点字ブロックが切れている'], ['noisy', 'うるさい・混んでいる'], ['other', 'そのほか']];
+async function drawCautions() {
+  $('cautBox').hidden = !cautions.length; $('cautN').textContent = cautions.length;
+  const box = $('cautList'); box.innerHTML = '';
+  for (const ph of cautions) {
+    const row = document.createElement('div'); row.className = 'caut';
+    row.innerHTML = '<img alt="ここ注意の写真"><div><div class="small">' + esc(ph.dev.team) + ' / ' + esc(new Date(ph.t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })) + '</div><select>' + CAUT.map(c => '<option value="' + c[0] + '">' + esc(c[1]) + '</option>').join('') + '</select></div>';
+    row.querySelector('img').src = await photoUrl(ph);
+    const sel = row.querySelector('select'); sel.value = cautKinds[ph.key] || '';
+    sel.onchange = async () => { cautKinds[ph.key] = sel.value; await IDB.set('caut:' + dayKey(), cautKinds); updateSave(); };
+    box.appendChild(row);
+  }
+}
+// 見本の写真：正解の路面を描いた絵
+const sampleCache = new Map();
+function samplePhoto(ph) {
+  if (sampleCache.has(ph.key)) return sampleCache.get(ph.key);
+  const t = ph.truth || {}, c = document.createElement('canvas'); c.width = 450; c.height = 600;
+  const g = c.getContext('2d'), r = SS.rng(ph.t % 100000);
+  g.fillStyle = '#9fb6c8'; g.fillRect(0, 0, 450, 250); // 空
+  g.fillStyle = '#c9c2b4'; g.fillRect(0, 170, 450, 100); // 建物
+  const road = { paved: '#55585c', rough: '#9a6a4f', unpaved: '#a08a64' }[t.surface] || '#666';
+  g.fillStyle = road; g.beginPath(); g.moveTo(0, 600); g.lineTo(150, 250); g.lineTo(300, 250); g.lineTo(450, 600); g.fill();
+  for (let i = 0; i < 1500; i++) { g.fillStyle = 'rgba(' + (t.surface === 'unpaved' ? '60,45,20' : '0,0,0') + ',' + (r() * 0.25) + ')'; const y = 250 + r() * 350; g.fillRect(225 + (r() - 0.5) * (y - 200) * 1.3, y, 2, 2); }
+  if (t.surface === 'rough') for (let y = 260; y < 600; y += 18) { g.strokeStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(0, y); g.lineTo(450, y); g.stroke(); }
+  if (t.walkway === 'sidewalk') { g.fillStyle = '#b9b3a6'; g.beginPath(); g.moveTo(0, 600); g.lineTo(0, 420); g.lineTo(140, 250); g.lineTo(150, 250); g.lineTo(60, 600); g.fill(); }
+  if (t.tactile) { g.fillStyle = '#f2c230'; g.beginPath(); g.moveTo(80, 600); g.lineTo(190, 250); g.lineTo(200, 250); g.lineTo(115, 600); g.fill(); }
+  if (t.step) { g.fillStyle = '#333'; g.fillRect(120, 470, 210, 14); }
+  if (t.narrow) { g.fillStyle = '#2b6cb0'; for (let k = 0; k < 4; k++) g.fillRect(300 + k * 30, 380 - k * 25, 22, 50); }
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, 450, 34); g.fillStyle = '#fff'; g.font = '18px sans-serif'; g.fillText('見本の写真（架空）', 10, 23);
+  const u = c.toDataURL('image/jpeg', 0.8); sampleCache.set(ph.key, u); return u;
+}
+
+// ===== 5. 保存 =====
+function surfaceRowsNow() { return SP.surfaceRows(day.roads, st, answers, day.id); }
+function cautionReports() {
+  return cautions.filter(ph => cautKinds[ph.key]).map(ph => ({ kind: cautKinds[ph.key], note: 'まち歩き調査の「ここ注意」の写真から', lat: Math.round(ph.lat * 1e5) / 1e5, lng: Math.round(ph.lng * 1e5) / 1e5, status: 'pending' }));
+}
+function updateSave() {
+  const sr = surfaceRowsNow(), checked = sr.filter(r => r.status === 'checked').length, rv = sr.filter(r => r.status === 'review').length, cr = cautionReports().length;
+  $('sMsg').textContent = '音：' + (soundRows.length ? soundRows.length + ' 行（区間×時間）' : 'まだ調べていません') + '。路面：確かめた区間 ' + checked + (rv ? '、現地で確かめる区間 ' + rv : '') + '。報告にする「ここ注意」：' + cr + ' 件。'
+    + (isSample ? '見本なので「見本」の印をつけて保存します。' : '同じ調査の日の前の結果は置き換えます。');
+  $('saveBtn').disabled = !soundRows.length && !sr.length && !cr;
+}
+async function insertChunks(table, rows) {
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await sb.from(table).insert(rows.slice(i, i + 500));
+    if (error) throw new Error(table + '：' + error.message);
+  }
+}
+$('saveBtn').onclick = async () => {
+  const sr = surfaceRowsNow(), reps = cautionReports();
+  if (!confirm((isSample ? '見本の結果を保存します（前の見本は消えます）。' : 'この調査の日の結果を保存して、地図に出します。前に保存した、この調査の日の結果は置き換わります。') + 'よいですか？')) return;
+  $('saveBtn').disabled = true; $('sDone').textContent = '保存中…';
+  try {
+    const del = async table => {
+      let q = sb.from(table).delete().eq('sample', isSample);
+      q = day.id ? q.eq('day_id', day.id) : q.is('day_id', null);
+      const { error } = await q; if (error) throw new Error(table + '：' + error.message);
+    };
+    if (soundRows.length) { await del('survey_sound'); await insertChunks('survey_sound', soundRows.map(r => Object.assign({}, r, { sample: isSample }))); }
+    if (sr.length) { await del('survey_surface'); await insertChunks('survey_surface', sr.map(r => Object.assign({}, r, { sample: isSample }))); }
+    let repN = 0;
+    if (reps.length && !isSample) {
+      const sent = (await IDB.get('sentCaut:' + dayKey())) || {};
+      const todo = cautions.filter(ph => cautKinds[ph.key] && !sent[ph.key]);
+      for (const ph of todo) {
+        const r = reps[cautions.filter(x => cautKinds[x.key]).indexOf(ph)];
+        const { error } = await sb.from('reports').insert(r); if (error) throw new Error('reports：' + error.message);
+        sent[ph.key] = 1; repN++;
+      }
+      await IDB.set('sentCaut:' + dayKey(), sent);
+    }
+    $('sDone').innerHTML = '保存しました。音 ' + soundRows.length + ' 行、路面 ' + sr.length + ' 区間' + (repN ? '、報告 ' + repN + ' 件（報告の確認画面で承認すると地図に出ます）' : '') + '。<a href="' + esc($('viewLink').getAttribute('href')) + '">結果の地図を見る</a>';
+  } catch (e) { $('sDone').textContent = '保存できませんでした：' + (e.message || e); }
+  $('saveBtn').disabled = false;
+};
+$('dlBtn').onclick = () => {
+  const out = { schema: 'ysm-survey-result/1', made: new Date().toISOString(), day: day.id, title: day.title, sample: isSample, sound: soundRows, surface: surfaceRowsNow(), cautions: cautionReports() };
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' }));
+  a.download = 'survey-result-' + (day.id || 'sample') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+sb.auth.onAuthStateChange(() => {});
+showPanel();
+</script>
+</body>
+</html>

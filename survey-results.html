@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>まち歩き調査の結果（音と路面）</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<style>
+:root{--bg:#f6f5f2;--card:rgba(255,255,255,.96);--text:#22252a;--sub:#5d636b;--line:#e2e0d8;--accent:#2f6f6a;--soft:#e9efee}
+@media (prefers-color-scheme: dark){:root{--bg:#1c1d1f;--card:rgba(31,34,38,.96);--text:#eceae4;--sub:#a3a8ae;--line:#33373c;--accent:#7cc4bb;--soft:#273230}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP",sans-serif}
+#map{position:fixed;inset:0}
+.top{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:5;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 4px 18px rgba(0,0,0,.08);max-width:560px}
+.top h1{font-size:16px;margin:0 0 6px}
+.seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px;gap:2px}
+.seg button{font:inherit;font-size:14px;border:none;background:none;color:var(--text);padding:6px 12px;border-radius:8px;cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff}
+.hours{display:flex;gap:4px;overflow-x:auto;margin-top:8px;padding-bottom:2px}
+.hours button{font:inherit;font-size:13px;border:1px solid var(--line);background:none;color:var(--text);padding:4px 9px;border-radius:14px;white-space:nowrap;cursor:pointer}
+.hours button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--sub)}
+.leg i{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:4px}
+.leg i.dot{width:9px;height:9px;border-radius:50%}
+.msg{font-size:12px;color:var(--sub);margin-top:6px}
+.pop{font-size:13px;line-height:1.5}
+.pop b{font-size:15px}
+.pop table{border-collapse:collapse;margin-top:4px}
+.pop td{padding:1px 8px 1px 0}
+.maplibregl-popup-content{background:var(--card);color:var(--text)}
+.nogl{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:30px;text-align:center}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="top">
+  <h1 id="title">まち歩き調査の結果</h1>
+  <div class="seg" id="mode"><button data-m="sound" class="on">音</button><button data-m="surface">路面</button></div>
+  <div class="hours" id="hours"></div>
+  <div class="leg" id="leg"></div>
+  <div class="msg" id="msg">読み込み中…</div>
+</div>
+<script src="config.js?v=5"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="map-style.js?v=2"></script>
+<script src="route-core.js?v=4"></script>
+<script src="survey-core.js?v=2"></script>
+<script src="survey-process-core.js?v=1"></script>
+<script src="survey-sample.js?v=1"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const SC = window.SurveyCore, SP = window.SurveyProcess, SS = window.SurveySample, RC = window.RouteCore, cfg = window.SENSORY_CONFIG || {};
+const params = new URLSearchParams(location.search), dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SOUND_COL = ['#3a7bd5', '#8db6e6', '#e8b02e', '#d9472b'], SOUND_W = ['静か', 'ふつう', 'にぎやか', 'うるさい'];
+const SURF_COL = { paved: dark ? '#9aa6b0' : '#7d8b96', rough: '#e8b02e', unpaved: '#d9472b' }, SURF_W = { paved: '舗装', rough: 'でこぼこ', unpaved: '舗装なし' };
+const WALK_W = { walk: '歩行者の道', sidewalk: '歩道あり', shared: '車と同じ道' };
+const CENTER = [34.41095, 132.45015];
+let sound = [], surface = [], mode = 'sound', hour = 'all';
+
+let gl = false; try { const c = document.createElement('canvas'); gl = !!(window.maplibregl && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) {}
+if (!gl) document.body.innerHTML = '<div class="nogl">この端末では地図を表示できません（WebGL が使えません）。新しいブラウザで開いてください。</div>';
+const map = gl ? new maplibregl.Map({ container: 'map', style: QuietMap.style(dark), center: [CENTER[1], CENTER[0]], zoom: 15.5, maxZoom: 19.5, attributionControl: false, dragRotate: false, localIdeographFontFamily: '"Hiragino Sans","Noto Sans JP",sans-serif' }) : null;
+if (map) { map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '音と路面：まち歩き調査' }), 'bottom-left'); }
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const ready = map ? new Promise(r => map.on('load', r)) : Promise.resolve();
+
+ready.then(() => {
+  if (!map) return;
+  map.addSource('lines', { type: 'geojson', data: EMPTY });
+  map.addSource('marks', { type: 'geojson', data: EMPTY });
+  const round = { 'line-cap': 'round', 'line-join': 'round' };
+  map.addLayer({ id: 'case', type: 'line', source: 'lines', layout: round, paint: { 'line-color': dark ? '#0b0c0e' : '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 4, 18, 12] } });
+  map.addLayer({ id: 'lines', type: 'line', source: 'lines', layout: round, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 2.5, 18, 8] } });
+  map.addLayer({ id: 'tactile', type: 'line', source: 'lines', filter: ['==', ['get', 'tactile'], 1], paint: { 'line-color': '#f2c230', 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1, 18, 3], 'line-dasharray': [1, 1.5], 'line-offset': ['interpolate', ['linear'], ['zoom'], 13, 3, 18, 9] } });
+  map.addLayer({ id: 'marks', type: 'circle', source: 'marks', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 2.5, 18, 6], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+  map.on('click', 'lines', e => showPop(e.features[0], e.lngLat));
+  map.on('mouseenter', 'lines', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'lines', () => map.getCanvas().style.cursor = '');
+});
+
+document.querySelectorAll('#mode button').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+
+async function load() {
+  if (params.get('demo') === '1') return loadDemo();
+  if (!window.supabase || !cfg.supabaseUrl) { $('msg').textContent = '設定が読めませんでした。'; return; }
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  const sample = params.get('sample') === '1', dayId = params.get('day');
+  const page = async (table, cols) => {
+    let out = [];
+    for (let from = 0; from < 50000; from += 1000) {
+      let q = sb.from(table).select(cols).eq('sample', sample).order('id').range(from, from + 999);
+      if (dayId) q = q.eq('day_id', dayId);
+      const { data, error } = await q; if (error) throw error;
+      out = out.concat(data || []); if (!data || data.length < 1000) break;
+    }
+    return out;
+  };
+  try {
+    [sound, surface] = await Promise.all([
+      page('survey_sound', 'day_id,piece,hour,lat1,lng1,lat2,lng2,seconds,devices,laeq,l50,l90,lmax,peaks,voice_frac,quiet_seconds,quiet_laeq,calibrated'),
+      page('survey_surface', 'day_id,piece,lat1,lng1,lat2,lng2,surface,walkway,tactile,step,narrow,status,updated_at')
+    ]);
+  } catch (e) { $('msg').textContent = '結果を読み込めませんでした：' + (e.message || e); return; }
+  $('title').textContent = sample ? 'まち歩き調査の結果（見本）' : 'まち歩き調査の結果';
+  done();
+}
+async function loadDemo() {
+  $('title').textContent = 'まち歩き調査の結果（その場で作った見本）';
+  $('msg').textContent = '見本に使う道を読み込み中…';
+  try {
+    const c = CENTER, dy = 0.0036, dx = 0.0044, area = [[c[0] - dy, c[1] - dx], [c[0] + dy, c[1] - dx], [c[0] + dy, c[1] + dx], [c[0] - dy, c[1] + dx]];
+    const roads = SC.piecesFromOverpass(await RC.overpass(SC.roadsQuery(area)), area, 10);
+    const S = SS.make({ id: 'demo', roads }, { teams: 3, perTeam: 2, minutes: 40, start: Date.UTC(2027, 1, 1, 0, 30) });
+    const idx = SC.pieceIndex(roads); let secs = [];
+    S.devices.forEach(d => {
+      const mf = d.manifest, tr = SP.trackRows(mf), q = SP.quietWindows(mf), cal = SP.calibOf(mf);
+      SP.groupRuns(mf.audio).forEach(g => {
+        const s0 = g.chunks[0].t0, s1 = g.chunks[g.chunks.length - 1].t1;
+        const lv = d.secs.filter(s => s.t >= s0 && s.t < s1).map(s => ({ la: s.dbfs, fmax: s.fmaxfs, vr: s.vr }));
+        secs = secs.concat(SP.markVoice(SP.secondsOf(lv, SP.runStart(g.chunks, lv.length), tr, q, cal, mf.device)));
+      });
+    });
+    SP.assignPieces(idx, secs);
+    sound = SP.aggregate(secs, roads, 'demo');
+    const st = SP.stretches(roads), photos = [];
+    S.devices.forEach(d => d.manifest.photos.forEach(p => photos.push(Object.assign({ key: d.manifest.device + p.file }, p))));
+    const ans = {}; SP.photosForStretches(roads, st, photos).forEach(s => { ans[s.id] = Object.assign({}, s.photos[0].truth); });
+    surface = SP.surfaceRows(roads, st, ans, 'demo');
+  } catch (e) { $('msg').textContent = '見本を作れませんでした：' + (e.message || e); return; }
+  done('架空のデータです。');
+}
+function done(extra) {
+  const hs = Array.from(new Set(sound.map(r => r.hour))).sort((a, b) => a - b);
+  $('hours').innerHTML = ['<button data-h="all" class="on">すべての時間</button>'].concat(hs.map(h => '<button data-h="' + h + '">' + h + '時台</button>')).join('');
+  $('hours').querySelectorAll('button').forEach(b => b.onclick = () => { hour = b.dataset.h; $('hours').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  const km = rows => { const seen = new Set(); let m = 0; rows.forEach(r => { const k = r.lat1 + ',' + r.lng1 + ',' + r.lat2 + ',' + r.lng2; if (!seen.has(k)) { seen.add(k); m += SC.dist([r.lat1, r.lng1], [r.lat2, r.lng2]); } }); return (m / 1000).toFixed(1); };
+  const unc = sound.some(r => !r.calibrated);
+  $('msg').textContent = (extra || '') + (sound.length || surface.length
+    ? '音がわかった道 ' + km(sound) + 'km、路面を確かめた道 ' + km(surface.filter(r => r.status === 'checked')) + 'km。dB はスマホで測った目安です' + (unc ? '（音合わせをしていない端末の値を含みます）' : '') + '。'
+    : 'まだ結果がありません。調査のあと、係の画面「データを地図に戻す」で保存すると、ここに出ます。');
+  draw(true);
+}
+function lineFeat(r, props) { return { type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: [[r.lng1, r.lat1], [r.lng2, r.lat2]] } }; }
+function draw(fit) {
+  if (!map) return;
+  let feats = [], marks = [];
+  if (mode === 'sound') {
+    // 同じ区間に何時間分もあるときは、選んだ時間か、すべての時間を秒数の重みでまとめる
+    const by = new Map();
+    sound.forEach(r => { if (hour !== 'all' && String(r.hour) !== hour) return; const k = (r.day_id || '') + ':' + r.piece; if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+    by.forEach(list => {
+      const r = list[0], wsum = list.reduce((s, x) => s + x.seconds, 0), db = 10 * Math.log10(list.reduce((s, x) => s + x.seconds * Math.pow(10, SP.displayDb(x) / 10), 0) / wsum), lv = SP.dbLevel(db);
+      const peaks = list.reduce((s, x) => s + x.peaks, 0), secs = list.reduce((s, x) => s + x.seconds, 0), q = list.reduce((s, x) => s + x.quiet_seconds, 0);
+      feats.push(lineFeat(r, { color: SOUND_COL[lv], kind: 'sound', db: Math.round(db), lmax: Math.max(...list.map(x => x.lmax || 0)), peaks, secs, quiet: q, devices: Math.max(...list.map(x => x.devices)), hours: list.map(x => x.hour).join('・'), cal: list.every(x => x.calibrated) ? 1 : 0 }));
+      if (peaks) marks.push({ type: 'Feature', properties: { color: '#7b3fa0' }, geometry: { type: 'Point', coordinates: [(r.lng1 + r.lng2) / 2, (r.lat1 + r.lat2) / 2] } });
+    });
+    $('leg').innerHTML = SOUND_COL.map((c, i) => '<span><i style="background:' + c + '"></i>' + SOUND_W[i] + (i < 3 ? '（' + SP.DB_STEPS[i] + 'dB未満）' : '') + '</span>').join('') + '<span><i class="dot" style="background:#7b3fa0"></i>突然の大きな音</span>';
+    $('hours').hidden = false;
+  } else {
+    surface.forEach(r => {
+      if (r.status !== 'checked') return;
+      feats.push(lineFeat(r, { color: SURF_COL[r.surface] || '#999', kind: 'surface', surface: r.surface, walkway: r.walkway, tactile: r.tactile ? 1 : 0, step: r.step ? 1 : 0, narrow: r.narrow ? 1 : 0 }));
+      if (r.step || r.narrow) marks.push({ type: 'Feature', properties: { color: r.step ? '#d9472b' : '#e8892e' }, geometry: { type: 'Point', coordinates: [(r.lng1 + r.lng2) / 2, (r.lat1 + r.lat2) / 2] } });
+    });
+    $('leg').innerHTML = Object.keys(SURF_COL).map(k => '<span><i style="background:' + SURF_COL[k] + '"></i>' + SURF_W[k] + '</span>').join('') + '<span><i style="background:#f2c230"></i>点字ブロック</span><span><i class="dot" style="background:#d9472b"></i>段差</span><span><i class="dot" style="background:#e8892e"></i>せまい</span>';
+    $('hours').hidden = true;
+  }
+  map.getSource('lines').setData({ type: 'FeatureCollection', features: feats });
+  map.getSource('marks').setData({ type: 'FeatureCollection', features: marks });
+  if (fit && feats.length) {
+    let s = 90, w = 180, n = -90, e = -180;
+    feats.forEach(f => f.geometry.coordinates.forEach(([x, y]) => { s = Math.min(s, y); n = Math.max(n, y); w = Math.min(w, x); e = Math.max(e, x); }));
+    map.fitBounds([[w, s], [e, n]], { padding: { top: 190, bottom: 30, left: 30, right: 30 }, maxZoom: 17, duration: 0 });
+  }
+}
+function showPop(f, ll) {
+  const p = f.properties; let h = '<div class="pop">';
+  if (p.kind === 'sound') {
+    h += '<b>' + SP.dbWord(p.db) + '・約' + p.db + 'dB</b><table>'
+      + '<tr><td>いちばん大きい音</td><td>約' + Math.round(p.lmax) + 'dB</td></tr>'
+      + '<tr><td>突然の大きな音</td><td>' + p.peaks + '回</td></tr>'
+      + '<tr><td>測った時間</td><td>' + p.secs + '秒（' + esc(p.hours) + '時台）</td></tr>'
+      + '<tr><td>静かにして測った</td><td>' + (p.quiet ? p.quiet + '秒' : 'なし（歩きながら）') + '</td></tr>'
+      + '<tr><td>端末</td><td>' + p.devices + '台' + (p.cal ? '' : '・音合わせなしを含む') + '</td></tr></table>';
+  } else {
+    h += '<b>' + esc(SURF_W[p.surface] || 'わからない') + '</b><table><tr><td>歩く所</td><td>' + esc(WALK_W[p.walkway] || 'わからない') + '</td></tr>'
+      + '<tr><td>点字ブロック</td><td>' + (p.tactile ? 'あり' : 'なし') + '</td></tr><tr><td>段差</td><td>' + (p.step ? 'あり' : 'なし') + '</td></tr><tr><td>せまさ</td><td>' + (p.narrow ? 'せまい・物が多い' : 'ふつう') + '</td></tr></table>'
+      + '<div style="color:var(--sub);font-size:12px">写真で人が確かめた情報です</div>';
+  }
+  new maplibregl.Popup({ closeButton: true, maxWidth: '260px' }).setLngLat(ll).setHTML(h + '</div>').addTo(map);
+}
+ready.then(load);
+</script>
+</body>
+</html>

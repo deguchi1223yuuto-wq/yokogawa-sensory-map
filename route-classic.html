@@ -194,7 +194,7 @@ a.rowlink{display:flex;justify-content:space-between;padding:12px 16px;color:inh
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="sensory-core.js?v=3"></script>
-<script src="route-core.js?v=3"></script>
+<script src="route-core.js?v=4"></script>
 <script>
 const $ = id => document.getElementById(id);
 const RC = window.RouteCore, SC = window.SensoryCore;
@@ -270,7 +270,7 @@ async function loadArea(a){
     catch (e) { toast('坂の情報を読み込めませんでした。坂は考えずに道を選びます'); }
     if (a !== area) return;
   }
-  graph = g; setLoad('ready');
+  graph = g; setLoad('ready'); useMeasured();
   drawMarks(); drawSlopes();
   if (to) runRoute();
 }
@@ -279,6 +279,26 @@ async function loadReports(){
   if (!sb) return;
   try { const r = await sb.from('reports').select('id,kind,note,place,lat,lng,created_at').eq('status', 'approved').limit(2000); if (!r.error) reports = r.data || []; } catch (e) { /* なくても動く */ }
   drawMarks();
+}
+// まち歩き調査で確かめた路面・音（survey-process.html で保存したもの）
+let measured = null, measuredN = 0;
+async function loadMeasured(){
+  if (!sb) return;
+  const sample = params.get('measured') === 'sample';
+  const page = async (tbl, cols, extra) => { let out = [], from = 0;
+    for (;;) { let q = sb.from(tbl).select(cols).eq('sample', sample).range(from, from + 999); if (extra) q = extra(q); const r = await q; if (r.error || !r.data) break; out = out.concat(r.data); if (r.data.length < 1000) break; from += 1000; }
+    return out; };
+  try {
+    const [surf, snd] = await Promise.all([
+      page('survey_surface', 'lat1,lng1,lat2,lng2,surface,walkway,tactile,step,narrow,status', q => q.eq('status', 'checked')),
+      page('survey_sound', 'lat1,lng1,lat2,lng2,laeq,l50,quiet_laeq,quiet_seconds,peaks')]);
+    measured = { surf, snd }; useMeasured();
+  } catch (e) { /* なくても動く */ }
+}
+function useMeasured(){
+  if (!graph || !measured || (!measured.surf.length && !measured.snd.length)) return;
+  measuredN = RC.applyMeasured(graph, measured.surf, measured.snd);
+  if (to && measuredN) runRoute();
 }
 async function loadSensory(){
   if (!prof.sensory || sensoryModel) return;
@@ -409,6 +429,8 @@ $('slopeBtn').addEventListener('click', () => {
 // ===== 下のカード =====
 const fmtLen = m => m < 1000 ? Math.round(m / 10) * 10 + 'm' : (m / 1000).toFixed(1) + 'km';
 // 道のようす：高さのグラフと、坂・路面・歩く場所の割合
+function measTx(m, r){ if (!m || !r.roadLen) return ''; const p = Math.round(m / r.roadLen * 100); return p >= 1 ? '（うち実測 ' + p + '%）' : ''; }
+const dbWord = db => db < 55 ? '静か' : db < 65 ? 'ふつう' : db < 75 ? 'にぎやか' : 'うるさい';
 function lookHtml(r){
   const L = r.roadLen || 1, P = v => Math.round(v / L * 100);
   const bar = parts => '<div class="bar">' + parts.filter(p => p[0] > 0).map(p => '<i class="' + (p[2] ? 'est' : '') + '" style="width:' + (p[0] / L * 100).toFixed(2) + '%;background-color:' + p[1] + '"></i>').join('') + '</div>';
@@ -430,14 +452,15 @@ function lookHtml(r){
   if (sf) {
     const est = sf.paved[1] + sf.rough[1] + sf.unpaved[1];
     h += '<span class="lb">路面</span>' + bar([[sf.paved[0], '#8a9aa6'], [sf.paved[1], '#8a9aa6', 1], [sf.rough[0], 'var(--lv1)'], [sf.rough[1], 'var(--lv1)', 1], [sf.unpaved[0], 'var(--lv2)'], [sf.unpaved[1], 'var(--lv2)', 1]])
-      + '<span class="tx">' + tx([['舗装', P(sf.paved[0] + sf.paved[1])], ['でこぼこ', P(sf.rough[0] + sf.rough[1])], ['舗装なし', P(sf.unpaved[0] + sf.unpaved[1])]]) + (est > 0 ? '（うち推定 ' + P(est) + '%）' : '') + '</span>';
+      + '<span class="tx">' + tx([['舗装', P(sf.paved[0] + sf.paved[1])], ['でこぼこ', P(sf.rough[0] + sf.rough[1])], ['舗装なし', P(sf.unpaved[0] + sf.unpaved[1])]]) + (est > 0 ? '（うち推定 ' + P(est) + '%）' : '') + measTx(r.measured && r.measured.surface, r) + '</span>';
   }
   const ww = r.walkway;
   if (ww) {
     const est = ww.walk[1] + ww.sidewalk[1] + ww.shared[1];
     h += '<span class="lb">歩く所</span>' + bar([[ww.walk[0], '#3f9e6e'], [ww.walk[1], '#3f9e6e', 1], [ww.sidewalk[0], '#5b8fd6'], [ww.sidewalk[1], '#5b8fd6', 1], [ww.shared[0], 'var(--lv1)'], [ww.shared[1], 'var(--lv1)', 1]])
-      + '<span class="tx">' + tx([['歩行者の道', P(ww.walk[0] + ww.walk[1])], ['歩道あり', P(ww.sidewalk[0] + ww.sidewalk[1])], ['車と同じ道', P(ww.shared[0] + ww.shared[1])]]) + (est > 0 ? '（うち推定 ' + P(est) + '%）' : '') + '</span>';
+      + '<span class="tx">' + tx([['歩行者の道', P(ww.walk[0] + ww.walk[1])], ['歩道あり', P(ww.sidewalk[0] + ww.sidewalk[1])], ['車と同じ道', P(ww.shared[0] + ww.shared[1])]]) + (est > 0 ? '（うち推定 ' + P(est) + '%）' : '') + measTx(r.measured && r.measured.walkway, r) + '</span>';
   }
+  if (r.measured && r.measured.db != null && r.roadLen && r.measured.sound / r.roadLen >= 0.2) h += '<span class="lb">音</span><span class="tx">調査で測った音は平均' + Math.round(r.measured.db) + 'dBくらい（' + dbWord(r.measured.db) + '）' + (r.measured.peaks ? '・大きな音が出やすい所あり' : '') + '</span>';
   return h + '</div>';
 }
 function drawBottom(){
@@ -467,7 +490,7 @@ function drawBottom(){
     h = '<div class="rt"><b>約' + r.minutes + '分</b><span>' + fmtLen(r.len) + '・' + esc(to.name) + 'まで</span><button class="x" data-act="clear" aria-label="やめる">✕</button></div>'
       + '<div class="chips">' + chips.join('') + '</div>'
       + lookHtml(r)
-      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。時間は時速' + (prof.speed * 3.6).toFixed(1) + 'kmで計算しています。坂は国土地理院の標高（5mごと）から計算しています。斜線は、地図に書かれていないため道の種類から推定した部分です。</div>'
+      + '<div class="rnote">' + esc(prof.name) + 'の条件で選んだ道です。時間は時速' + (prof.speed * 3.6).toFixed(1) + 'kmで計算しています。坂は国土地理院の標高（5mごと）から計算しています。斜線は、地図に書かれていないため道の種類から推定した部分です。' + (measuredN ? '実測は、まち歩き調査の写真を人が確かめた部分です。' : '') + '</div>'
       + '<div class="rbtns"><button data-act="prof">条件を変える</button><button data-act="report">この道を報告</button></div>';
   }
   $('bottomBody').innerHTML = h;
@@ -616,7 +639,7 @@ function drawSheet(data){
     const c = graph ? RC.coverage(graph) : null, pct = v => Math.round(v * 100) + '%';
     h = head('この地図について') + '<div class="lead">道の形はOpenStreetMap、坂は国土地理院の標高、駅は公開されている案内から作っています。坂は地面の高さから出した目安で、橋や地下道はおおよそです。</div>'
       + '<div class="sec">' + AREAS[area].name + 'のまわりに入っている情報</div>'
-      + (c ? '<div class="cov"><span>道の長さ</span><span>' + c.km.toFixed(0) + 'km</span><span>坂がわかる道</span><span>' + pct(c.grade) + '</span><span>路面が書かれた道</span><span>' + pct(c.surface) + '（残りは推定）</span><span>歩く場所が書かれた道</span><span>' + pct(c.walkKnown) + '（残りは推定）</span><span>点字ブロックがわかる道</span><span>' + pct(c.tactile) + '</span><span>階段</span><span>' + c.steps + 'か所</span><span>エレベーター</span><span>' + c.elevators + 'か所</span><span>縁石・段差の印</span><span>' + c.kerbs + 'か所</span><span>車椅子で入れるかわかる場所</span><span>' + c.wheelchairPlaces + 'か所</span><span>確認済みの報告</span><span>' + reports.length + '件</span></div>'
+      + (c ? '<div class="cov"><span>道の長さ</span><span>' + c.km.toFixed(0) + 'km</span><span>坂がわかる道</span><span>' + pct(c.grade) + '</span><span>路面が書かれた道</span><span>' + pct(c.surface) + '（残りは推定）</span><span>歩く場所が書かれた道</span><span>' + pct(c.walkKnown) + '（残りは推定）</span><span>点字ブロックがわかる道</span><span>' + pct(c.tactile) + '</span><span>階段</span><span>' + c.steps + 'か所</span><span>エレベーター</span><span>' + c.elevators + 'か所</span><span>縁石・段差の印</span><span>' + c.kerbs + 'か所</span><span>車椅子で入れるかわかる場所</span><span>' + c.wheelchairPlaces + 'か所</span><span>確認済みの報告</span><span>' + reports.length + '件</span><span>まち歩き調査で確かめた道</span><span>' + (measuredN ? Math.round(measuredN / graph.edges.length * 100) + '%（<a href="survey-results.html">調査の地図</a>）' : 'まだなし') + '</span></div>'
         : '<div class="lead">読み込みが終わると出ます。</div>')
       + '<div class="sec">足りない情報の集め方</div><ul class="plan">'
       + '<li><b>報告ボタン</b>右下の「報告」で、段差・路面・止まっているエレベーター・店の入口などを送れます。確認したものから地図と道選びに入れます。</li>'
@@ -688,7 +711,7 @@ document.querySelectorAll('#areaSeg button').forEach(b => b.addEventListener('cl
 document.querySelectorAll('#areaSeg button').forEach(b => b.classList.toggle('on', b.dataset.a === area));
 drawProf(); drawBottom();
 loadStations().then(() => { ensureFrom(); });
-loadReports(); loadArea(area); loadSensory();
+loadReports(); loadArea(area); loadSensory(); loadMeasured();
 if (!profKeys) setTimeout(() => openSheet('prof'), 300);
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
 </script>

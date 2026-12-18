@@ -349,10 +349,15 @@ async function startRec() {
     // 録音（1分ごとに端末へ保存）
     const at = R.stream.getAudioTracks();
     const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/aac'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
-    R.run = Date.now().toString(36); R.seq = 0;
-    R.rec = new MediaRecorder(new MediaStream(at), mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
-    R.rec.ondataavailable = ev => { if (ev.data && ev.data.size) { const t1 = Date.now(); DB.add('audio', { day: day.id, run: R.run, seq: R.seq++, t1, mime: R.rec.mimeType || mime, blob: ev.data, sent: 0 }); } };
-    R.rec.start(S.saveEveryMin * 60000);
+    // 5分ごとに新しい録音に切り替える（長い録音を後で1本ずつ調べられるように。切り替えは前後を少し重ねる）
+    const newRec = () => {
+      const run = Date.now().toString(36), t0 = Date.now(); let seq = 0;
+      const rec = new MediaRecorder(new MediaStream(at), mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
+      rec.ondataavailable = ev => { if (ev.data && ev.data.size) DB.add('audio', { day: day.id, run, t0, seq: seq++, t1: Date.now(), mime: rec.mimeType || mime, blob: ev.data, sent: 0 }); };
+      rec.start(S.saveEveryMin * 60000); R.run = run; return rec;
+    };
+    R.rec = newRec();
+    R.timers.push(setInterval(() => { if (!R.on || !R.rec) return; const old = R.rec; R.rec = newRec(); setTimeout(() => { if (old.state !== 'inactive') old.stop(); }, 400); }, 5 * 60000));
     await DB.add('events', { day: day.id, t: Date.now(), kind: 'audio_start', run: R.run, mime: R.rec.mimeType || mime, settings: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, track: at[0] && at[0].getSettings ? at[0].getSettings() : null });
     // 音の判定用
     R.ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -649,7 +654,7 @@ async function manifest() {
     day: { id: day.id, title: day.title, date: day.day }, team: { id: st.team.id, code: st.team.code, name: st.team.name }, device: st.device,
     ua: navigator.userAgent, screen: [screen.width, screen.height], settings: S, calibration: calRes && calRes.result || null, counters: counters(), score: SC.score(counters(), S),
     photos: ph.map(x => ({ file: upName('photo', x), t: x.t, kind: x.kind, lat: x.lat, lng: x.lng, acc: x.acc, kmh: x.kmh, head: x.head, w: x.w, h: x.h, quality: x.q, post: { faces: null, plates: null, labels: null } })),
-    audio: au.map(x => ({ file: upName('audio', x), run: x.run, seq: x.seq, t1: x.t1, mime: x.mime, note: '同じ run の音声は seq の順につなげると1つのファイルになる', post: { speechRemoved: null } })),
+    audio: au.map(x => ({ file: upName('audio', x), run: x.run, t0: x.t0 || null, seq: x.seq, t1: x.t1, mime: x.mime, note: '同じ run の音声は seq の順につなげると1つのファイルになる', post: { speechRemoved: null } })),
     track: tr.map(p => [p.t, p.lat, p.lng, p.acc, p.kmh, p.ok, p.alt]), trackCols: ['t', 'lat', 'lng', 'acc', 'kmh', 'ok', 'alt'],
     events: ev,
     walkedPieces: Array.from(credited)

@@ -222,6 +222,43 @@
     return { cls: 'shared', src: 'est' };
   }
   // 辺ごとの「通りにくさ」。Infinity は通れない。warn は道のカードに出す注意
+  // ===== まち歩き調査の結果（実測）を道に重ねる =====
+  // surf: survey_surface の行、snd: survey_sound の行（どちらも lat1,lng1,lat2,lng2 を持つ約10mの区間）
+  // 辺に沿って約8mごとに、向きの合う10m以内の区間を探し、辺の半分以上が重なれば e.meas に入れる
+  function applyMeasured(graph, surf, snd) {
+    const cell = 0.0005, grid = new Map();
+    const put = (r, kind) => { const m = [(r.lat1 + r.lat2) / 2, (r.lng1 + r.lng2) / 2], k = Math.floor(m[0] / cell) + ':' + Math.floor(m[1] / cell); if (!grid.has(k)) grid.set(k, []); grid.get(k).push({ r, kind }); };
+    (surf || []).forEach(r => { if (r.status === 'checked' && r.surface) put(r, 's'); });
+    (snd || []).forEach(r => put(r, 'n'));
+    if (!grid.size) return 0;
+    const brg = (a, b) => Math.atan2(rad(b[1] - a[1]) * Math.cos(rad((a[0] + b[0]) / 2)), rad(b[0] - a[0])) * 180 / Math.PI;
+    const adiff = (x, y) => { let d = Math.abs(x - y) % 180; return d > 90 ? 180 - d : d; };
+    const dseg = (pt, r) => { const cs = Math.cos(rad(pt[0])), ax = r.lng1 * cs, ay = r.lat1, bx = r.lng2 * cs, by = r.lat2, px = pt[1] * cs, py = pt[0], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const u = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0; return dist(pt, [ay + u * dy, (ax + u * dx) / cs]); };
+    let n = 0;
+    graph.edges.forEach(e => {
+      const A = graph.nodes.get(e.a), B = graph.nodes.get(e.b), a = [A.lat, A.lng], b = [B.lat, B.lng], dir = brg(a, b);
+      const k = Math.max(1, Math.round(e.len / 8)); let hitS = 0, hitN = 0; const vS = {}, vW = {}, fl = { tactile: 0, step: 0, narrow: 0 }, dbs = []; let peaks = 0;
+      for (let i = 0; i <= k; i++) {
+        const pt = [a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k], gy = Math.floor(pt[0] / cell), gx = Math.floor(pt[1] / cell);
+        let bs = null, bn = null, ds = 10, dn = 10;
+        for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) (grid.get((gy + y) + ':' + (gx + x)) || []).forEach(o => {
+          const d = dseg(pt, o.r); if (d > (o.kind === 's' ? ds : dn) || adiff(dir, brg([o.r.lat1, o.r.lng1], [o.r.lat2, o.r.lng2])) > 35) return;
+          if (o.kind === 's') { ds = d; bs = o.r; } else { dn = d; bn = o.r; }
+        });
+        if (bs) { hitS++; vS[bs.surface] = (vS[bs.surface] || 0) + 1; if (bs.walkway) vW[bs.walkway] = (vW[bs.walkway] || 0) + 1; if (bs.tactile) fl.tactile++; if (bs.step) fl.step++; if (bs.narrow) fl.narrow++; }
+        if (bn) { hitN++; const v = bn.quiet_seconds >= 10 && bn.quiet_laeq != null ? bn.quiet_laeq : bn.l50 != null ? bn.l50 : bn.laeq; if (v != null) dbs.push(v); peaks = Math.max(peaks, bn.peaks || 0); }
+      }
+      const top = o => Object.keys(o).sort((x, y) => o[y] - o[x])[0] || null, m = {};
+      if (hitS / (k + 1) >= 0.5) Object.assign(m, { surface: top(vS), walkway: top(vW), tactile: fl.tactile / hitS >= 0.5, step: fl.step > 0, narrow: fl.narrow / hitS >= 0.34 });
+      if (hitN / (k + 1) >= 0.5 && dbs.length) { m.db = 10 * Math.log10(dbs.reduce((s, v) => s + Math.pow(10, v / 10), 0) / dbs.length); m.peaks = peaks; }
+      if (Object.keys(m).length) { e.meas = m; n++; } else delete e.meas;
+    });
+    return n;
+  }
+  // 実測の音（dB）を 0〜1 のにぎやかさにする（50dB で 0、80dB で 1）
+  const measNoise = db => Math.max(0, Math.min(1, (db - 50) / 30));
+
   function edgeCost(e, prof, ctx) {
     const t = e.tags, warn = [];
     let f = 1;
@@ -241,18 +278,29 @@
       else if (e.grade > prof.slopeOk) { f *= 1 + (e.grade - prof.slopeOk) / (prof.slopeHard - prof.slopeOk) * 2; warn.push('坂'); }
     }
     // 路面
-    const sf = BAD_SURFACE[t.surface] || 1, sm = BAD_SMOOTH[t.smoothness] || 1;
-    if (sf > 1 || sm > 1) { f *= 1 + (Math.max(sf, sm) - 1) * (prof.surface - 1) / 3; if (prof.surface > 1.5) warn.push('路面が悪い'); }
-    if (prof.surface > 1.5 && (t.highway === 'track' || t.highway === 'path') && !t.surface) f *= 1.5;
+    const M = e.meas || {};
+    if (M.surface) {
+      // まち歩き調査で写真を見て確かめた路面
+      const bad = M.surface === 'unpaved' ? 3.5 : M.surface === 'rough' ? 2 : 1;
+      if (bad > 1) { f *= 1 + (bad - 1) * (prof.surface - 1) / 3; if (prof.surface > 1.5) warn.push('路面が悪い'); }
+      if (M.step && prof.kerb !== 'ok') { f *= prof.kerb === 'no' ? 4 : 2; warn.push('段差'); }
+      if (M.narrow && prof.steps !== 'ok') { f *= 2; warn.push('道がせまい'); }
+      if (prof.tactile && M.tactile) f *= 0.7;
+    } else {
+      const sf = BAD_SURFACE[t.surface] || 1, sm = BAD_SMOOTH[t.smoothness] || 1;
+      if (sf > 1 || sm > 1) { f *= 1 + (Math.max(sf, sm) - 1) * (prof.surface - 1) / 3; if (prof.surface > 1.5) warn.push('路面が悪い'); }
+      if (prof.surface > 1.5 && (t.highway === 'track' || t.highway === 'path') && !t.surface) f *= 1.5;
+    }
     // 車の多い道で歩道がないとき
     if (/^(primary|secondary|trunk)/.test(t.highway) && t.sidewalk === 'no' && t.footway !== 'sidewalk') { f *= 1.8; warn.push('歩道がない'); }
     if (t.highway === 'trunk' || t.highway === 'trunk_link') f *= 1.3;
     // 点字ブロック
-    if (prof.tactile) { if (t.tactile_paving === 'yes') f *= 0.7; else if (t.tactile_paving === 'no') f *= 1.3; }
+    if (prof.tactile && !M.surface) { if (t.tactile_paving === 'yes') f *= 0.7; else if (t.tactile_paving === 'no') f *= 1.3; }
     // 報告（承認済み）
     if (ctx && ctx.reportPenalty) { const r = ctx.reportPenalty(e, prof); if (r) { if (r.block) return { cost: Infinity, warn: [r.label] }; f *= r.f; warn.push(r.label); } }
     // 音・人混み
-    if (prof.sensory && ctx && ctx.sensoryAt) { const v = ctx.sensoryAt(e); if (v != null) { f *= 1 + Math.max(0, v - 0.35) * 3; if (v > 0.65) warn.push('にぎやか'); } }
+    if (prof.sensory && M.db != null) { const v = measNoise(M.db); f *= 1 + Math.max(0, v - 0.35) * 3; if (v > 0.65) warn.push('にぎやか'); }
+    else if (prof.sensory && ctx && ctx.sensoryAt) { const v = ctx.sensoryAt(e); if (v != null) { f *= 1 + Math.max(0, v - 0.35) * 3; if (v > 0.65) warn.push('にぎやか'); } }
     return { cost: e.len * f, warn };
   }
   // 節点の段差（縁石など）
@@ -309,6 +357,7 @@
     const slopeBins = [0, 0, 0, 0]; // 平ら(2%まで) / ゆるい / 少しきつい / きつい
     const surface = { paved: [0, 0], rough: [0, 0], unpaved: [0, 0] }; // [書いてある, 推定]
     const walkway = { walk: [0, 0], sidewalk: [0, 0], shared: [0, 0] };
+    const measured = { surface: 0, walkway: 0, sound: 0, dbE: 0, peaks: 0 }; // まち歩き調査で確かめた長さ
     let crossings = 0, signals = 0, kerbs = 0, tactile = 0; const bridges = new Set(), tunnels = new Set();
     const prof2 = []; let d = 0; // 標高の並び [距離m, 高さm]
     const pushH = (x, h) => { if (h != null) prof2.push([Math.round(x), Math.round(h * 10) / 10]); };
@@ -322,9 +371,14 @@
         slopeBins[e.grade <= 2 ? 0 : e.grade <= P.slopeOk ? 1 : e.grade <= P.slopeHard ? 2 : 3] += e.len;
       }
       if (!t.surface) unknownSurface += e.len;
-      const sf = surfaceOf(t); surface[sf.cls][sf.src === 'osm' ? 0 : 1] += e.len;
-      const ww = walkwayOf(t); walkway[ww.cls][ww.src === 'osm' ? 0 : 1] += e.len;
-      if (t.tactile_paving && t.tactile_paving !== 'no') tactile += e.len;
+      const M = e.meas || {};
+      const sf = M.surface ? { cls: M.surface, src: 'meas' } : surfaceOf(t); surface[sf.cls][sf.src === 'est' ? 1 : 0] += e.len;
+      const ww = M.walkway ? { cls: M.walkway, src: 'meas' } : walkwayOf(t); walkway[ww.cls][ww.src === 'est' ? 1 : 0] += e.len;
+      if (M.surface) measured.surface += e.len;
+      if (M.walkway) measured.walkway += e.len;
+      if (M.db != null) { measured.sound += e.len; measured.dbE += e.len * Math.pow(10, M.db / 10); measured.peaks += M.peaks || 0; }
+      if (M.tactile) tactile += e.len;
+      if (!M.surface && t.tactile_paving && t.tactile_paving !== 'no') tactile += e.len;
       if (t.highway === 'steps') steps++;
       if (t.highway === 'elevator') elevators++;
       if (t.bridge && t.bridge !== 'no') bridges.add(e.way);
@@ -350,7 +404,8 @@
     return { segs, len: total, minutes: Math.max(1, Math.round(total / prof.speed / 60)), maxGrade, climb, descent, steps, elevators,
       unknownGradeRatio: len ? unknownGrade / len : 0, unknownSurfaceRatio: len ? unknownSurface / len : 0, warnCount, start: s, goal: g,
       roadLen: len, slopeBins, slopeLimits: [2, P.slopeOk, P.slopeHard], surface, walkway, crossings, signals, kerbs, tactile,
-      bridges: bridges.size, tunnels: tunnels.size, elev };
+      bridges: bridges.size, tunnels: tunnels.size, elev,
+      measured: { surface: measured.surface, walkway: measured.walkway, sound: measured.sound, peaks: measured.peaks, db: measured.sound ? 10 * Math.log10(measured.dbE / measured.sound) : null } };
   }
   // 坂の色：0=青（ふつう）1=黄（少しきつい）2=赤（きつい・避けたい）
   function gradeLevel(gr, prof) {
@@ -388,6 +443,6 @@
   }
 
   const api = { PROFILES, fromCompact, mergeProfiles, dist, bboxOf, graphQuery, overpass, buildGraph, decodeDem, tileXY, demUrl, makeDemSampler, computeGrades, parseIncline,
-    edgeCost, nodeBlocked, nearestNode, route, gradeLevel, coverage, surfaceOf, walkwayOf, WALK_HW };
+    edgeCost, nodeBlocked, nearestNode, route, gradeLevel, coverage, surfaceOf, walkwayOf, WALK_HW, applyMeasured, measNoise };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RouteCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

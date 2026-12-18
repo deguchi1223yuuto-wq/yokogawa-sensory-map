@@ -1,7 +1,7 @@
 // 横川 感覚マップ：ホーム画面から開いたときの読み込みを速くし、電波が弱くても画面だけは出す
 // データ（Supabase）と道路の形（Overpass）はキャッシュしない（道の形はページ側で端末に保存）。中身を変えたら VERSION を上げる
-const VERSION = 'ysm-v15';
-const SHELL = ['./app.html', './sensory-core.js', './config.js', './manifest.webmanifest', './about.html', './events.json', './route.html', './route-core.js', './map-style.js', './route-classic.html', './stations.json', './survey.html', './survey-core.js', './icons/icon-192.png', './icons/icon-512.png'];
+const VERSION = 'ysm-v16';
+const SHELL = ['./app.html', './sensory-core.js', './config.js', './manifest.webmanifest', './about.html', './events.json', './route.html', './route-core.js', './map-style.js', './route-classic.html', './stations.json', './survey.html', './survey-core.js', './survey-results.html', './icons/icon-192.png', './icons/icon-512.png'];
 const CDN = ['cdn.jsdelivr.net', 'cyberjapandata.gsi.go.jp'];
 
 self.addEventListener('install', e => {
