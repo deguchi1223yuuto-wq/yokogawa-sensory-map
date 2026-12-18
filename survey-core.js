@@ -7,8 +7,8 @@
   // 仮の値。係の画面の「設定」で変えられ、調査日ごとに保存される
   const DEFAULTS = {
     photoEveryM: 5,          // 写真を撮る間隔（m）
-    photoWidth: 1920,        // 写真の長い辺（px）
-    photoQuality: 0.82,      // JPEG の画質
+    photoWidth: 1600,        // 写真の長い辺（px）
+    photoQuality: 0.75,      // JPEG の画質
     orientation: 'portrait', // スマホの向き（portrait 縦 / landscape 横）
     speedMaxKmh: 7,          // これより速い区間は数えない
     gpsMaxAccM: 25,          // GPS の誤差がこれより大きい点は道の判定に使わない

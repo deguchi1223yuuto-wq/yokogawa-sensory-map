@@ -3,6 +3,6 @@
 window.SENSORY_CONFIG = {
   supabaseUrl: "https://bmrsipwxddtnaxwenvyb.supabase.co",
   supabaseAnonKey: "sb_publishable_uMIoIyuRZSIvDiqACb8Tnw_-B3kYEef",
-  // まち歩き調査の写真・音声の送り先（Cloudflare Worker の住所）。設定がすむまで空のまま
+  // まち歩き調査の写真・音声の送り先（Google Apps Script のウェブアプリの住所 …/exec）。設定がすむまで空のまま
   surveyUploadUrl: ""
 };

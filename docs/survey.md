@@ -24,7 +24,7 @@
 
 ## 端末に保存するもの（IndexedDB `ysm-survey`）
 
-- `photos`：約5mごとの写真（長辺1920px、JPEG）と位置・速さ・点検結果
+- `photos`：約5mごとの写真（長辺1600px、JPEG）と位置・速さ・点検結果
 - `audio`：連続録音を1分ごとに区切ったもの（同じ `run` を `seq` 順につなぐと1本になる）
 - `track`：位置の記録（1分ごとに保存）
 - `events`：開始・停止・静かにの20秒・ここ注意・音合わせなど
@@ -56,7 +56,7 @@
 | 名前 | 初めの値 | 意味 |
 |---|---|---|
 | photoEveryM | 5 | 何mごとに写真を撮るか |
-| photoWidth | 1920 | 写真の長辺 |
+| photoWidth | 1600 | 写真の長辺（Googleドライブの空きに収めるため小さめ） |
 | orientation | portrait | スマホの向き（portrait 縦 / landscape 横） |
 | speedMaxKmh | 7 | これより速いと点数なし・色も消えない |
 | gpsMaxAccM | 25 | 位置の誤差がこれより大きい点は使わない |

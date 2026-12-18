@@ -168,7 +168,7 @@ body.land #cam{width:96px;height:54px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js?v=4"></script>
-<script src="survey-core.js?v=1"></script>
+<script src="survey-core.js?v=2"></script>
 <script>
 'use strict';
 const SC = window.SurveyCore, CFG = window.SENSORY_CONFIG || {};
@@ -655,6 +655,24 @@ async function manifest() {
     walkedPieces: Array.from(credited)
   };
 }
+const isGas = () => /script\.google(usercontent)?\.com/.test(CFG.surveyUploadUrl || '');
+const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+// Google ドライブ（Apps Script）へ、何個かまとめて送る
+async function postBatch(list) {
+  const files = [];
+  for (const f of list) files.push({ path: f.path, type: f.type, b64: await b64(f.blob) });
+  const body = JSON.stringify({ code: st.code, day: day.id, team: st.team.code, device: st.device, files });
+  for (let k = 0; k < 4; k++) {
+    try {
+      const res = await fetch(CFG.surveyUploadUrl, { method: 'POST', body, redirect: 'follow' });
+      const j = await res.json();
+      if (j.error === 'code') throw Object.assign(new Error('code'), { fatal: true });
+      if (j.saved) return new Set(j.saved);
+    } catch (e) { if (e.fatal) throw e; }
+    await new Promise(r => setTimeout(r, 2000 * (k + 1)));
+  }
+  return new Set();
+}
 $('sendBtn').onclick = async () => {
   if (R.on) { $('sendMsg').textContent = '先に「調査モードを止める」を押してください。'; return; }
   $('sendBtn').disabled = true;
@@ -662,14 +680,33 @@ $('sendBtn').onclick = async () => {
     await flushTrack();
     const i = await pendingInfo(), items = i.un.map(x => ['photos', x]).concat(i.ua.map(x => ['audio', x]));
     let done = 0, fail = 0;
-    for (const [store, x] of items) {
-      const ok = await putFile(upName(store === 'photos' ? 'photo' : 'audio', x), x.blob, x.blob.type || (store === 'photos' ? 'image/jpeg' : x.mime));
-      if (ok) { x.sent = Date.now(); await DB.put(store, x); done++; } else fail++;
-      $('sendBar').style.width = Math.round((done + fail) / Math.max(1, items.length) * 100) + '%';
-      $('sendMsg').textContent = '送っています… ' + (done + fail) + ' / ' + items.length;
+    const step = () => { $('sendBar').style.width = Math.round((done + fail) / Math.max(1, items.length) * 100) + '%'; $('sendMsg').textContent = '送っています… ' + (done + fail) + ' / ' + items.length; };
+    const file = ([store, x]) => ({ store, x, path: upName(store === 'photos' ? 'photo' : 'audio', x), blob: x.blob, type: x.blob.type || (store === 'photos' ? 'image/jpeg' : x.mime) });
+    let okM;
+    if (isGas()) {
+      const batches = []; let cur = [], size = 0;
+      for (const it of items.map(file)) { if (cur.length && (size + it.blob.size > 6e6 || cur.length >= 40)) { batches.push(cur); cur = []; size = 0; } cur.push(it); size += it.blob.size; }
+      if (cur.length) batches.push(cur);
+      let next = 0;
+      const worker = async () => {
+        while (next < batches.length) {
+          const b = batches[next++], got = await postBatch(b);
+          for (const f of b) { if (got.has(f.path)) { f.x.sent = Date.now(); await DB.put(f.store, f.x); done++; } else fail++; }
+          step();
+        }
+      };
+      await Promise.all([worker(), worker()]);
+      const mf = await manifest();
+      okM = (await postBatch([{ path: 'manifest.json', type: 'application/json', blob: new Blob([JSON.stringify(mf)], { type: 'application/json' }) }])).has('manifest.json');
+    } else {
+      for (const it of items.map(file)) {
+        const ok = await putFile(it.path, it.blob, it.type);
+        if (ok) { it.x.sent = Date.now(); await DB.put(it.store, it.x); done++; } else fail++;
+        step();
+      }
+      const mf = await manifest();
+      okM = await putFile('manifest.json', new Blob([JSON.stringify(mf)], { type: 'application/json' }), 'application/json');
     }
-    const mf = await manifest();
-    const okM = await putFile('manifest.json', new Blob([JSON.stringify(mf)], { type: 'application/json' }), 'application/json');
     if (!fail && okM) { $('sendMsg').innerHTML = '<b>送信完了</b>。おつかれさまでした。'; $('sendBar').style.width = '100%'; await DB.kvSet('sent:' + day.id, Date.now()); }
     else $('sendMsg').textContent = '送れなかったものが ' + (fail + (okM ? 0 : 1)) + ' 個あります。Wi-Fiを確かめて、もう一度「送信」を押してください（送れた分はもう一度は送りません）。';
   } catch (e) {
