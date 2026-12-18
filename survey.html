@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2f6f6a">
+<title>まち歩き調査</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--text:#22252a;--sub:#5d636b;--line:#e2e0d8;--accent:#2f6f6a;--soft:#e6f0ee;--danger:#b03a2e;--warn:#b7791f;--rec:#d64535}
+@media (prefers-color-scheme: dark){:root{--bg:#16181b;--card:#1f2226;--text:#eceae4;--sub:#a3a8ae;--line:#33373c;--accent:#7cc4bb;--soft:#20302e;--danger:#e08a78;--warn:#e3b04b}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.55;-webkit-text-size-adjust:100%}
+button{font:inherit;border:none;border-radius:12px;padding:12px 16px;background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:var(--soft);color:var(--text)}
+button:disabled{opacity:.45}
+input,select{font:inherit;width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text)}
+.page{max-width:560px;margin:0 auto;padding:24px 16px calc(32px + env(safe-area-inset-bottom))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 12px}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:17px;margin:0 0 8px}
+.sub{color:var(--sub);font-size:14px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.hide{display:none!important}
+.team{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.team:first-child{border-top:none}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}
+.team b{flex:1}
+#main{position:fixed;inset:0}
+#map{position:absolute;inset:0}
+#top{position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:500;display:flex;gap:8px;align-items:center}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.12);white-space:nowrap}
+#teamChip{display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis}
+#pts{margin-left:auto;font-weight:700}
+#panel{position:absolute;left:0;right:0;bottom:0;z-index:600;background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -2px 10px rgba(0,0,0,.12)}
+#stat{font-size:14px;color:var(--sub);margin:0 0 10px;min-height:22px}
+#stat b{color:var(--text)}
+#bigBtn{width:100%;font-size:20px;padding:16px;font-weight:700}
+#bigBtn.rec{background:var(--rec)}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.tools button{padding:10px 4px;font-size:13px;background:var(--soft);color:var(--text)}
+#caution{background:var(--warn);color:#fff;font-weight:700}
+.qual{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.qual span{font-size:12px;border-radius:99px;padding:2px 9px;background:var(--soft)}
+.qual span.bad{background:#f6dcd6;color:#7a2418}
+@media (prefers-color-scheme: dark){.qual span.bad{background:#4a2722;color:#f3c4b9}}
+#quiet{position:fixed;inset:0;z-index:2000;background:rgba(20,40,38,.92);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#quiet .big{font-size:40px;font-weight:800;margin:0}
+#quiet .count{font-size:88px;font-weight:800;line-height:1;margin:16px 0}
+#quiet .msg{font-size:18px}
+.sheet{position:fixed;inset:0;z-index:1500;background:rgba(0,0,0,.35);display:flex;align-items:flex-end}
+.sheet>div{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet .x{float:right;background:var(--soft);color:var(--text);padding:6px 12px}
+.bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:10px 0}
+.bar i{display:block;height:100%;background:var(--accent);width:0}
+.qr{display:flex;justify-content:center;margin:10px 0}
+.qr svg{width:min(72vw,300px);height:auto;background:#fff;padding:8px;border-radius:10px}
+.cal{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px;align-items:center;margin:10px 0}
+#cam{position:fixed;z-index:550;left:10px;top:calc(56px + env(safe-area-inset-top));width:64px;height:86px;object-fit:cover;border-radius:10px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);background:#000;pointer-events:none}
+#cam.off{display:none}
+body.land #cam{width:96px;height:54px}
+.leaflet-control-attribution{font-size:9px!important}
+.leaflet-top{top:calc(54px + env(safe-area-inset-top))}
+</style>
+</head>
+<body>
+
+<!-- 1. 当日コード -->
+<section id="join" class="page hide">
+  <h1>まち歩き調査</h1>
+  <p class="sub">係の画面のQRコードを、スマホのカメラで読んでください。読めないときは、コードを入れます。</p>
+  <div class="card">
+    <label class="sub" for="codeIn">当日コード</label>
+    <input id="codeIn" autocomplete="off" autocapitalize="characters" placeholder="例：AB3K9QXZ">
+    <div style="height:10px"></div>
+    <button id="codeGo" style="width:100%">参加する</button>
+    <p id="joinMsg" class="sub"></p>
+  </div>
+</section>
+
+<!-- 2. チーム -->
+<section id="teamPick" class="page hide">
+  <h1 id="dayTitle">まち歩き調査</h1>
+  <p class="sub">チームを作るか、仲間のチームに入ります。1人のチームでも大丈夫です。</p>
+  <div class="card">
+    <h2>新しいチームを作る</h2>
+    <input id="teamName" placeholder="チームの名前（なくてもよい）" maxlength="40">
+    <div style="height:10px"></div>
+    <button id="newTeam" style="width:100%">チームを作る</button>
+  </div>
+  <div class="card">
+    <h2>仲間のチームに入る</h2>
+    <p class="sub">仲間のスマホに出ているQRコードをカメラで読むか、下から選びます。</p>
+    <div id="teamList"></div>
+  </div>
+  <p id="teamMsg" class="sub"></p>
+</section>
+
+<!-- 3. 地図と記録 -->
+<section id="main" class="hide">
+  <div id="map"></div>
+  <div id="top">
+    <div class="chip" id="teamChip"><span class="dot" id="teamDot"></span><span id="teamTxt"></span></div>
+    <div class="chip" id="pts">0 pt</div>
+  </div>
+  <div id="panel">
+    <div class="qual" id="qual"></div>
+    <div id="stat">担当エリアが出るのを待っています</div>
+    <button id="bigBtn">調査モード</button>
+    <div class="tools">
+      <button id="caution">ここ注意</button>
+      <button id="calBtn">音合わせ</button>
+      <button id="qrBtn">チームQR</button>
+      <button id="moreBtn">送信など</button>
+    </div>
+  </div>
+</section>
+
+<div id="quiet" class="hide">
+  <p class="big">20秒 静かに</p>
+  <p class="count" id="qCount">20</p>
+  <p class="msg">話さないでください。歩いたままでOKです</p>
+</div>
+
+<div class="sheet hide" id="calSheet"><div>
+  <button class="x" data-close>閉じる</button>
+  <h2>音の大きさ合わせ</h2>
+  <p class="sub">全員のスマホを机に並べ、係のスピーカーの音を3段階で録ります。係が「どうぞ」と言ったら、その段の「録る」を押します（20秒）。終わったら、係が読み上げる腕時計の値を入れて「保存」を押します。</p>
+  <div class="cal" id="calRows"></div>
+  <p id="calMsg" class="sub"></p>
+  <button id="calSave" style="width:100%">保存</button>
+</div></div>
+
+<div class="sheet hide" id="qrSheet"><div>
+  <button class="x" data-close>閉じる</button>
+  <h2 id="qrTitle">チームに入るQRコード</h2>
+  <p class="sub">仲間はこれをスマホのカメラで読むと、同じチームに入れます。</p>
+  <div class="qr" id="qrBox"></div>
+  <p class="sub" style="text-align:center">チームのコード <b id="qrCode"></b></p>
+</div></div>
+
+<div class="sheet hide" id="moreSheet"><div>
+  <button class="x" data-close>閉じる</button>
+  <h2>送信</h2>
+  <p class="sub">終わったら学校のWi-Fiにつないで「送信」を押します。写真が多いので5〜10分ほどかかります。</p>
+  <div class="card" id="sendInfo"></div>
+  <div class="bar"><i id="sendBar"></i></div>
+  <p id="sendMsg" class="sub"></p>
+  <button id="sendBtn" style="width:100%">送信</button>
+  <div style="height:18px"></div>
+  <h2>出発前に</h2>
+  <button id="prefetch" class="ghost" style="width:100%">担当範囲の地図を先に読み込む</button>
+  <p id="preMsg" class="sub"></p>
+  <h2>そのほか</h2>
+  <p class="sub" id="devInfo"></p>
+  <button id="leave" class="ghost" style="width:100%">チームを変える</button>
+  <div style="height:8px"></div>
+  <button id="wipe" class="ghost" style="width:100%">送信済みのデータを端末から消す</button>
+</div></div>
+
+<video id="cam" class="off" playsinline muted autoplay></video>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="config.js?v=4"></script>
+<script src="survey-core.js?v=1"></script>
+<script>
+'use strict';
+const SC = window.SurveyCore, CFG = window.SENSORY_CONFIG || {};
+const $ = id => document.getElementById(id);
+const show = (id, on) => $(id).classList.toggle('hide', !on);
+const sb = window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: false } }) : null;
+const LS = 'ysm-survey-v1';
+let st = JSON.parse(localStorage.getItem(LS) || '{}');
+const saveSt = () => localStorage.setItem(LS, JSON.stringify(st));
+if (!st.device) { st.device = 'd' + SC.randomCode(10).toLowerCase(); saveSt(); }
+let day = null, S = SC.settingsWith({}), teams = [], pidx = null;
+
+// ===== 端末の中の保存場所（IndexedDB） =====
+const DB = (() => {
+  let p = null;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('ysm-survey', 1);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      ['photos', 'audio', 'track', 'events'].forEach(n => { const s = db.createObjectStore(n, { keyPath: 'id', autoIncrement: true }); s.createIndex('day', 'day'); });
+      db.createObjectStore('kv');
+    };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const tx = (store, mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction(store, mode), s = t.objectStore(store); const out = fn(s); t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out); t.onerror = () => rej(t.error); }));
+  return {
+    add: (store, v) => tx(store, 'readwrite', s => s.add(v)),
+    addMany: (store, vs) => tx(store, 'readwrite', s => { vs.forEach(v => s.add(v)); }),
+    put: (store, v) => tx(store, 'readwrite', s => s.put(v)),
+    get: (store, k) => tx(store, 'readonly', s => s.get(k)),
+    del: (store, k) => tx(store, 'readwrite', s => s.delete(k)),
+    kvGet: k => tx('kv', 'readonly', s => s.get(k)),
+    kvSet: (k, v) => tx('kv', 'readwrite', s => s.put(v, k)),
+    all: (store, dayId) => tx(store, 'readonly', s => s.index('day').getAll(dayId)),
+    keys: (store, dayId) => tx(store, 'readonly', s => s.index('day').getAllKeys(dayId))
+  };
+})();
+
+// ===== 参加 =====
+const params = new URLSearchParams(location.search);
+function errText(e) { const m = String(e && (e.message || e) || ''); return /code not found/.test(m) ? 'このコードの調査は見つかりませんでした（もう終わったか、打ちまちがい）' : /team not found/.test(m) ? 'このチームは見つかりませんでした' : '通信できませんでした。電波のよい所でもう一度お試しください'; }
+async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; }
+
+async function loadDay(code) {
+  try {
+    const d = await rpc('survey_join', { p_code: code });
+    await DB.kvSet('day:' + code, d);
+    return d;
+  } catch (e) {
+    const cached = await DB.kvGet('day:' + code).catch(() => null);
+    if (cached && !/code not found/.test(String(e.message))) return cached; // 電波がないときは前に読んだ内容で続ける
+    throw e;
+  }
+}
+async function boot() {
+  const pc = (params.get('d') || '').toUpperCase(), pt = (params.get('t') || '').toUpperCase();
+  if (pc && pc !== st.code) { st.code = pc; st.team = null; saveSt(); }
+  if (!st.code) { show('join', true); return; }
+  try { day = await loadDay(st.code); }
+  catch (e) { show('join', true); $('codeIn').value = st.code; $('joinMsg').textContent = errText(e); return; }
+  S = SC.settingsWith(day.settings); teams = day.teams || [];
+  pidx = SC.pieceIndex(day.roads || []);
+  if (pt && (!st.team || st.team.code !== pt)) {
+    try { st.team = await rpc('survey_enter_team', { p_code: st.code, p_team: pt }); saveSt(); }
+    catch (e) { $('teamMsg').textContent = errText(e); }
+  }
+  if (pt || pc) history.replaceState(null, '', location.pathname);
+  if (!st.team) return pickTeam();
+  startMain();
+}
+$('codeGo').onclick = () => { const c = $('codeIn').value.trim().toUpperCase(); if (!c) return; st.code = c; st.team = null; saveSt(); show('join', false); boot(); };
+
+function pickTeam() {
+  show('join', false); show('main', false); show('teamPick', true);
+  $('dayTitle').textContent = day.title || 'まち歩き調査';
+  const list = $('teamList'); list.innerHTML = '';
+  if (!teams.length) list.innerHTML = '<p class="sub">まだチームがありません。</p>';
+  teams.forEach(t => {
+    const row = document.createElement('div'); row.className = 'team';
+    row.innerHTML = '<span class="dot"></span><b></b><span class="sub"></span><button class="ghost">入る</button>';
+    row.querySelector('.dot').style.background = t.color; row.querySelector('b').textContent = t.name;
+    row.querySelector('.sub').textContent = t.members + '人' + (t.pieces && t.pieces.length ? '' : '・エリアまだ');
+    row.querySelector('button').onclick = async () => { try { st.team = await rpc('survey_enter_team', { p_code: st.code, p_team: t.code }); saveSt(); startMain(); } catch (e) { $('teamMsg').textContent = errText(e); } };
+    list.appendChild(row);
+  });
+}
+$('newTeam').onclick = async () => {
+  $('newTeam').disabled = true;
+  try { st.team = await rpc('survey_new_team', { p_code: st.code, p_name: $('teamName').value }); saveSt(); teams.push(st.team); startMain(); openQr(); }
+  catch (e) { $('teamMsg').textContent = errText(e); }
+  $('newTeam').disabled = false;
+};
+
+// ===== 地図 =====
+let map, areaLayer, teamLayers = {}, walkedLayer, meMarker, myLine;
+const walkedAll = new Set();       // みんなが歩いた区間
+const credited = new Set();        // 自分のポイントになった区間
+let lastProgressId = 0;
+function startMain() {
+  show('join', false); show('teamPick', false); show('main', true);
+  $('teamDot').style.background = st.team.color; $('teamTxt').textContent = st.team.name + '（' + (day.title || '') + '）';
+  $('devInfo').textContent = '端末の番号 ' + st.device + ' ／ チームのコード ' + st.team.code;
+  Object.keys(teamLayers).forEach(k => map && map.removeLayer(teamLayers[k])); teamLayers = {};
+  if (!map) {
+    map = L.map('map', { zoomControl: false, attributionControl: true }).setView(day.area && day.area[0] || [34.4, 132.45], 16);
+    L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 18, attribution: '地理院タイル ｜ 道の形 © OpenStreetMap 協力者' }).addTo(map);
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    if (day.area && day.area.length > 2) { areaLayer = L.polygon(day.area, { color: '#555', weight: 1.5, dashArray: '4 4', fill: false }).addTo(map); map.fitBounds(areaLayer.getBounds(), { padding: [20, 20] }); }
+    walkedLayer = L.polyline([], { color: '#9aa0a6', weight: 2, opacity: .7 }).addTo(map);
+    myLine = L.polyline([], { color: '#111', weight: 2, opacity: .5 }).addTo(map);
+  }
+  DB.kvGet('credited:' + day.id).then(v => { (v || []).forEach(i => credited.add(i)); drawTeams(); updateStat(); });
+  DB.kvGet('walked:' + day.id).then(v => { if (v) { (v.ids || []).forEach(i => walkedAll.add(i)); lastProgressId = v.after || 0; } drawTeams(); });
+  syncLoop();
+  if (st.running) { $('bigBtn').textContent = '続きから記録する'; $('stat').innerHTML = '<b>前回の記録が途中です。</b>押すと続きから録ります。'; }
+  updateBig();
+}
+function drawTeams() {
+  if (!map || !day) return;
+  const roads = day.roads || [];
+  teams.forEach(t => {
+    const mine = st.team && t.id === st.team.id, segs = [];
+    (t.pieces || []).forEach(i => { if (!walkedAll.has(i) && roads[i]) segs.push([[roads[i][0], roads[i][1]], [roads[i][2], roads[i][3]]]); });
+    if (!teamLayers[t.id]) teamLayers[t.id] = L.polyline([], { color: t.color, weight: mine ? 6 : 3, opacity: mine ? .9 : .45, interactive: false }).addTo(map);
+    teamLayers[t.id].setLatLngs(segs);
+  });
+  const w = []; walkedAll.forEach(i => { const r = roads[i]; if (r) w.push([[r[0], r[1]], [r[2], r[3]]]); });
+  walkedLayer.setLatLngs(w);
+  if (teamLayers[st.team && st.team.id]) teamLayers[st.team.id].bringToFront();
+}
+function teamProgress(t) {
+  const roads = day.roads || []; let all = 0, done = 0;
+  (t.pieces || []).forEach(i => { const l = SC.pieceLen(roads[i]); all += l; if (walkedAll.has(i)) done += l; });
+  return { all, done };
+}
+
+// ===== 30秒ごとに歩いた線を送り、みんなの線をもらう =====
+let pendingLine = [];   // まだ送っていない、自分の「数える」点
+let syncTimer = null;
+async function syncOnce() {
+  if (!sb || !day) return;
+  try {
+    if (pendingLine.length >= 2) {
+      const line = pendingLine.slice();
+      await rpc('survey_push', { p_code: st.code, p_team: st.team.id, p_device: st.device, p_line: line });
+      pendingLine = pendingLine.slice(line.length - 1); // 最後の点はつなぎのため残す
+    }
+    const rows = await rpc('survey_progress', { p_code: st.code, p_after: lastProgressId });
+    if (rows && rows.length) {
+      rows.forEach(r => { lastProgressId = Math.max(lastProgressId, r.id); });
+      SC.walkedPieces(pidx, rows.map(r => r.line), S, walkedAll);
+      DB.kvSet('walked:' + day.id, { ids: Array.from(walkedAll), after: lastProgressId });
+    }
+    const ts = await rpc('survey_teams_of', { p_code: st.code });
+    if (ts) { teams = ts; const me = teams.find(t => t.id === st.team.id); if (me) { st.team = me; saveSt(); } }
+    drawTeams(); updateStat();
+    $('stat').dataset.offline = '';
+  } catch (e) { $('stat').dataset.offline = '1'; updateStat(); }
+}
+function syncLoop() { clearInterval(syncTimer); syncOnce(); syncTimer = setInterval(syncOnce, S.syncEverySec * 1000); }
+
+// ===== 記録 =====
+const R = { on: false, stream: null, rec: null, run: null, seq: 0, ac: null, an: null, frames: [], level: [], watch: null, lastPhotoPos: null, lastPos: null, track: [], lastSave: 0,
+  quietLast: null, quiet: null, quietRetryAt: 0, motion: [], wake: null, counters: null, photoBusy: false, timers: [] };
+function counters() { return st.counters || (st.counters = { photos: 0, cleanPhotos: 0, badPhotos: {}, quiets: 0, cleanQuiets: 0, cautions: 0, newMeters: 0, meters: 0, fastMeters: 0 }); }
+
+$('bigBtn').onclick = () => R.on ? stopRec() : startRec();
+async function startRec() {
+  $('bigBtn').disabled = true;
+  try {
+    if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') { try { await DeviceMotionEvent.requestPermission(); } catch (e) {} }
+    const portrait = S.orientation !== 'landscape';
+    R.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: portrait ? 1080 : 1920 }, height: { ideal: portrait ? 1920 : 1080 } }
+    });
+    const v = $('cam'); v.srcObject = R.stream; v.classList.remove('off'); document.body.classList.toggle('land', !portrait); await v.play().catch(() => {});
+    // 録音（1分ごとに端末へ保存）
+    const at = R.stream.getAudioTracks();
+    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/aac'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+    R.run = Date.now().toString(36); R.seq = 0;
+    R.rec = new MediaRecorder(new MediaStream(at), mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
+    R.rec.ondataavailable = ev => { if (ev.data && ev.data.size) { const t1 = Date.now(); DB.add('audio', { day: day.id, run: R.run, seq: R.seq++, t1, mime: R.rec.mimeType || mime, blob: ev.data, sent: 0 }); } };
+    R.rec.start(S.saveEveryMin * 60000);
+    await DB.add('events', { day: day.id, t: Date.now(), kind: 'audio_start', run: R.run, mime: R.rec.mimeType || mime, settings: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, track: at[0] && at[0].getSettings ? at[0].getSettings() : null });
+    // 音の判定用
+    R.ac = new (window.AudioContext || window.webkitAudioContext)();
+    await R.ac.resume().catch(() => {});
+    R.an = R.ac.createAnalyser(); R.an.fftSize = 2048; R.an.smoothingTimeConstant = 0;
+    R.ac.createMediaStreamSource(new MediaStream(at)).connect(R.an);
+    const td = new Float32Array(R.an.fftSize), fd = new Float32Array(R.an.frequencyBinCount);
+    R.timers.push(setInterval(() => {
+      R.an.getFloatTimeDomainData(td); R.an.getFloatFrequencyData(fd);
+      const f = SC.audioFrame(td, fd, R.ac.sampleRate);
+      R.level.push(f.db); if (R.level.length > 300) R.level.shift();
+      if (R.quiet) R.quiet.frames.push(f);
+    }, 100));
+    // 位置
+    R.watch = navigator.geolocation.watchPosition(onPos, e => { $('stat').textContent = '位置がとれません（設定で位置情報を許可してください）'; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    window.addEventListener('devicemotion', onMotion);
+    await keepAwake();
+    R.on = true; st.running = true; st.startedAt = st.startedAt || Date.now(); saveSt();
+    if (!R.quietLast) R.quietLast = { t: Date.now(), pos: null };
+    R.timers.push(setInterval(tick, 1000));
+    await DB.add('events', { day: day.id, t: Date.now(), kind: 'start', device: st.device, team: st.team.code, ua: navigator.userAgent, screen: [screen.width, screen.height], orientation: S.orientation });
+  } catch (e) {
+    console.warn('startRec', e);
+    alert(!navigator.mediaDevices ? 'このブラウザではカメラが使えません。Safari か Chrome で開き直してください。' : 'カメラ・マイク・位置情報を「許可」にしてから、もう一度押してください（' + (e.name || e.message || e) + '）');
+    stopTracks();
+  }
+  $('bigBtn').disabled = false; updateBig();
+}
+function stopTracks() {
+  R.timers.forEach(clearInterval); R.timers = [];
+  if (R.watch != null) navigator.geolocation.clearWatch(R.watch); R.watch = null;
+  window.removeEventListener('devicemotion', onMotion);
+  if (R.ac) R.ac.close().catch(() => {}); R.ac = null;
+  if (R.stream) R.stream.getTracks().forEach(t => t.stop()); R.stream = null; $('cam').classList.add('off');
+  if (R.wake) R.wake.release().catch(() => {}); R.wake = null;
+}
+async function stopRec() {
+  if (R.rec && R.rec.state !== 'inactive') { await new Promise(res => { R.rec.addEventListener('stop', () => setTimeout(res, 300), { once: true }); R.rec.stop(); }); }
+  await flushTrack();
+  await DB.add('events', { day: day.id, t: Date.now(), kind: 'stop' });
+  stopTracks(); endQuiet(true);
+  R.on = false; st.running = false; saveSt(); updateBig(); updateStat();
+}
+function updateBig() { const b = $('bigBtn'); b.classList.toggle('rec', R.on); b.textContent = R.on ? '調査モードを止める' : (st.running ? '続きから記録する' : '調査モード'); }
+
+// 画面を点けたままにする（Wake Lock。使えない古い端末では、画面の自動ロックを手で切ってもらう）
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) { R.wake = await navigator.wakeLock.request('screen'); return; } } catch (e) {}
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && R.on) { await keepAwake(); if (R.ac) R.ac.resume().catch(() => {}); }
+  if (document.visibilityState === 'hidden' && R.on) { flushTrack(); DB.add('events', { day: day.id, t: Date.now(), kind: 'hidden' }); }
+});
+window.addEventListener('pagehide', () => { if (R.on) flushTrack(); });
+
+function onMotion(e) {
+  const a = e.acceleration;
+  let m = null;
+  if (a && a.x != null) m = Math.hypot(a.x, a.y, a.z);
+  else if (e.accelerationIncludingGravity && e.accelerationIncludingGravity.x != null) { const g = e.accelerationIncludingGravity; m = Math.abs(Math.hypot(g.x, g.y, g.z) - 9.81); }
+  if (m != null) { R.motion.push([Date.now(), m]); if (R.motion.length > 60) R.motion.shift(); }
+}
+function shakeNow() { const t = Date.now(), r = R.motion.filter(x => t - x[0] < 400).map(x => x[1]); return r.length ? Math.max.apply(null, r) : null; }
+
+function onPos(p) {
+  const c = p.coords, pt = { day: day.id, t: p.timestamp || Date.now(), lat: c.latitude, lng: c.longitude, acc: c.accuracy, spd: c.speed, alt: c.altitude, head: c.heading };
+  const prev = R.lastPos;
+  R.track.push(pt);
+  // 速さ（GPS の値がないときは前の点から）
+  let kmh = pt.spd != null && pt.spd >= 0 ? pt.spd * 3.6 : null;
+  if (kmh == null && prev) { const dt = (pt.t - prev.t) / 1000; kmh = dt > 0 ? SC.dist([prev.lat, prev.lng], [pt.lat, pt.lng]) / dt * 3.6 : 0; }
+  pt.kmh = kmh == null ? 0 : kmh;
+  const ok = pt.kmh <= S.speedMaxKmh && pt.acc <= S.gpsMaxAccM;
+  pt.ok = ok;
+  const C = counters();
+  if (prev) { const d = SC.dist([prev.lat, prev.lng], [pt.lat, pt.lng]); if (d < 200) { if (ok && prev.ok) C.meters += d; else if (!ok) C.fastMeters += d; } }
+  R.lastPos = pt;
+  if (R.quietLast && !R.quietLast.pos) R.quietLast.pos = pt; // 最初の合図までの距離は、調査を始めた場所から数える
+  // 自分の位置
+  if (!meMarker) meMarker = L.circleMarker([pt.lat, pt.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map);
+  else meMarker.setLatLng([pt.lat, pt.lng]);
+  // 歩いた道（速すぎる・GPSの誤差が大きいときは数えない）
+  if (ok) {
+    pendingLine.push([+pt.lat.toFixed(6), +pt.lng.toFixed(6)]);
+    if (pendingLine.length > 1900) syncOnce();
+    myLine.addLatLng([pt.lat, pt.lng]);
+    if (prev && prev.ok) {
+      const got = SC.walkedPieces(pidx, [[[prev.lat, prev.lng], [pt.lat, pt.lng]]], S, new Set());
+      let added = 0;
+      got.forEach(i => { if (!walkedAll.has(i) && !credited.has(i)) { credited.add(i); C.newMeters += SC.pieceLen(day.roads[i]); added++; } walkedAll.add(i); });
+      if (added) { DB.kvSet('credited:' + day.id, Array.from(credited)); drawTeams(); }
+    }
+  } else if (pendingLine.length) { syncOnce(); }
+  // 写真（約5mごと）
+  if (!R.lastPhotoPos || SC.dist([R.lastPhotoPos.lat, R.lastPhotoPos.lng], [pt.lat, pt.lng]) >= S.photoEveryM) {
+    if (pt.acc <= 40) { R.lastPhotoPos = pt; takePhoto(pt, 'auto'); }
+  }
+  saveSt(); updateStat();
+}
+
+async function takePhoto(pos, kind) {
+  if (R.photoBusy) return; R.photoBusy = true;
+  try {
+    const v = $('cam'); if (!v.videoWidth) return;
+    const shake = shakeNow();
+    const vw = v.videoWidth, vh = v.videoHeight, sc = Math.min(1, S.photoWidth / Math.max(vw, vh));
+    const cv = document.createElement('canvas'); cv.width = Math.round(vw * sc); cv.height = Math.round(vh * sc);
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+    const sm = document.createElement('canvas'), sw = 160, sh = Math.round(160 * cv.height / cv.width); sm.width = sw; sm.height = sh;
+    const sx = sm.getContext('2d', { willReadFrequently: true }); sx.drawImage(cv, 0, 0, sw, sh);
+    const q = SC.photoQuality(SC.toGray(sx.getImageData(0, 0, sw, sh).data, sw, sh), sw, sh, shake, S);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', S.photoQuality));
+    if (!blob) return;
+    await DB.add('photos', { day: day.id, t: Date.now(), kind, lat: pos.lat, lng: pos.lng, acc: pos.acc, kmh: pos.kmh, head: pos.head, w: cv.width, h: cv.height, q, blob, sent: 0 });
+    const C = counters(); C.photos++;
+    if (q.ok && pos.ok !== false) C.cleanPhotos++; else q.issues.forEach(i => C.badPhotos[i] = (C.badPhotos[i] || 0) + 1);
+    R.lastQ = q; saveSt(); updateStat();
+  } catch (e) { console.warn(e); }
+  finally { R.photoBusy = false; }
+}
+
+$('caution').onclick = async () => {
+  if (!R.on || !R.lastPos) { $('stat').textContent = '「調査モード」を始めてから押してください'; return; }
+  const p = R.lastPos;
+  await DB.add('events', { day: day.id, t: Date.now(), kind: 'caution', lat: p.lat, lng: p.lng, acc: p.acc });
+  counters().cautions++; saveSt();
+  R.photoBusy = false; takePhoto(p, 'caution');
+  L.circleMarker([p.lat, p.lng], { radius: 6, color: '#b7791f', fillColor: '#f6c344', fillOpacity: 1 }).addTo(map);
+  if (navigator.vibrate) navigator.vibrate(60);
+  $('caution').textContent = '記録しました'; setTimeout(() => $('caution').textContent = 'ここ注意', 1500);
+};
+
+async function flushTrack() {
+  if (!R.track.length || !day) return;
+  const pts = R.track.splice(0);
+  await DB.addMany('track', pts.map(p => ({ day: day.id, t: p.t, lat: p.lat, lng: p.lng, acc: p.acc, spd: p.spd, alt: p.alt, head: p.head, kmh: Math.round(p.kmh * 10) / 10, ok: p.ok ? 1 : 0 })));
+}
+
+// ===== 毎秒：保存・静かに合図 =====
+function tick() {
+  const now = Date.now();
+  if (now - R.lastSave >= S.saveEveryMin * 60000) { R.lastSave = now; flushTrack(); }
+  if (R.quiet) {
+    const left = Math.ceil((R.quiet.end - now) / 1000);
+    $('qCount').textContent = Math.max(0, left);
+    if (left <= 0) endQuiet(false);
+    return;
+  }
+  if (!R.lastPos) return;
+  const moved = R.quietLast && R.quietLast.pos ? SC.dist([R.quietLast.pos.lat, R.quietLast.pos.lng], [R.lastPos.lat, R.lastPos.lng]) : Infinity;
+  const retry = R.quietRetryAt && now >= R.quietRetryAt;
+  if (retry || SC.quietDue(now, R.quietLast, moved === Infinity ? S.quietMinMoveM : moved, S)) startQuiet(retry);
+}
+function startQuiet(isRetry) {
+  const lv = R.level.slice(-50).sort((a, b) => a - b);
+  R.quiet = { t0: Date.now(), end: Date.now() + S.quietSec * 1000, frames: [], floor: lv.length ? lv[Math.floor(lv.length * 0.2)] : null, pos: R.lastPos, retry: !!isRetry };
+  R.quietRetryAt = 0;
+  show('quiet', true); $('qCount').textContent = S.quietSec;
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+}
+function endQuiet(cancel) {
+  if (!R.quiet) return;
+  const q = R.quiet; R.quiet = null; show('quiet', false);
+  if (cancel) return;
+  const v = SC.quietVerdict(q.frames, q.floor, S);
+  const p = q.pos || R.lastPos || {};
+  DB.add('events', { day: day.id, t: q.t0, t1: Date.now(), kind: 'quiet', lat: p.lat, lng: p.lng, retry: q.retry, verdict: v });
+  const C = counters(); C.quiets++;
+  R.quietLast = { t: q.t0, pos: R.lastPos };
+  if (v.ok) C.cleanQuiets++;
+  if (v.voice) R.quietRetryAt = Date.now() + S.quietRetryMin * 60000;
+  R.lastQuiet = v; saveSt(); updateStat();
+  if (navigator.vibrate) navigator.vibrate(80);
+}
+
+// ===== 表示 =====
+const BAD = { blur: 'ぶれ', shake: '揺れ', dark: '暗い', bright: '明るすぎ', blocked: 'レンズがふさがれている' };
+function updateStat() {
+  if (!day || !st.team) return;
+  const C = counters(), pts = SC.score(C, S);
+  $('pts').textContent = pts.toLocaleString() + ' pt';
+  const me = teams.find(t => t.id === st.team.id) || st.team, pr = teamProgress(me);
+  let s = '';
+  if (!(me.pieces && me.pieces.length)) s = '係がチームを分けると、担当エリアが色で出ます。';
+  else s = '担当 <b>' + (pr.all / 1000).toFixed(1) + 'km</b> のうち <b>' + Math.round(pr.done / Math.max(1, pr.all) * 100) + '%</b> 歩きました。' + (pr.done >= pr.all * 0.98 ? ' 時間があればエリアの外もどうぞ。' : '');
+  if (R.on) s += ' 写真 ' + C.photos + '枚';
+  if (R.on && R.lastPos && R.lastPos.kmh > S.speedMaxKmh) s = '<b>速すぎます（時速' + Math.round(R.lastPos.kmh) + 'km）。</b>ここは数えません。';
+  if ($('stat').dataset.offline) s += '（いまは通信できず、他のチームの線が止まっています）';
+  if (!R.on && !st.running && !s) s = '「調査モード」を押すと記録が始まります。';
+  $('stat').innerHTML = s;
+  const qs = [];
+  if (R.lastQ) qs.push(R.lastQ.ok ? '<span>写真 OK</span>' : '<span class="bad">写真 ' + R.lastQ.issues.map(i => BAD[i]).join('・') + '</span>');
+  if (R.lastQuiet) qs.push(R.lastQuiet.ok ? '<span>静かに OK</span>' : '<span class="bad">' + (R.lastQuiet.voice ? '声が入りました（1分後にもう一度）' : R.lastQuiet.clip ? '音が割れました' : '風やこすれの音が多め') + '</span>');
+  if (R.on && R.motion.length === 0 && C.photos > 5) qs.push('<span>揺れの判定なし</span>');
+  $('qual').innerHTML = qs.join('');
+}
+
+// ===== チームQR =====
+function openQr() {
+  const url = location.origin + location.pathname + '?d=' + encodeURIComponent(st.code) + '&t=' + encodeURIComponent(st.team.code);
+  $('qrCode').textContent = st.team.code; $('qrTitle').textContent = st.team.name + 'に入るQRコード';
+  try { const q = qrcode(0, 'M'); q.addData(url); q.make(); $('qrBox').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); }
+  catch (e) { $('qrBox').textContent = url; }
+  show('qrSheet', true);
+}
+$('qrBtn').onclick = openQr;
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').classList.add('hide'));
+
+// ===== 音の大きさ合わせ =====
+const CAL_STAGES = ['小', '中', '大'];
+let cal = null;
+function openCal() {
+  cal = cal || JSON.parse(localStorage.getItem(LS + ':cal') || 'null') || { stages: CAL_STAGES.map(() => ({ measuredDb: null, refDb: null })) };
+  const box = $('calRows'); box.innerHTML = '';
+  CAL_STAGES.forEach((n, i) => {
+    const b = document.createElement('button'); b.className = 'ghost'; b.textContent = n + 'の音を録る';
+    const m = document.createElement('span'); m.className = 'sub'; m.textContent = cal.stages[i].measuredDb != null ? cal.stages[i].measuredDb.toFixed(1) + ' dB' : '—';
+    const inp = document.createElement('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.placeholder = '腕時計の値'; if (cal.stages[i].refDb != null) inp.value = cal.stages[i].refDb;
+    inp.onchange = () => { cal.stages[i].refDb = inp.value === '' ? null : +inp.value; };
+    b.onclick = () => measure(i, b, m);
+    box.append(b, m, inp);
+  });
+  show('calSheet', true);
+}
+async function measure(i, b, m) {
+  let stream = R.stream, own = false;
+  try {
+    if (!stream) { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } }); own = true; }
+    const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume().catch(() => {});
+    const an = ac.createAnalyser(); an.fftSize = 2048; ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+    const td = new Float32Array(an.fftSize); let e = 0, n = 0; const t0 = Date.now(), secs = 20;
+    b.disabled = true;
+    await new Promise(res => { const h = setInterval(() => {
+      an.getFloatTimeDomainData(td); let s = 0; for (const v of td) s += v * v; e += s / td.length; n++;
+      const left = secs - Math.floor((Date.now() - t0) / 1000); b.textContent = '録音中 ' + left + '秒';
+      if (Date.now() - t0 >= secs * 1000) { clearInterval(h); res(); }
+    }, 100); });
+    ac.close();
+    cal.stages[i].measuredDb = 10 * Math.log10(e / Math.max(1, n) + 1e-12);
+    m.textContent = cal.stages[i].measuredDb.toFixed(1) + ' dB';
+    b.textContent = CAL_STAGES[i] + 'をもう一度';
+  } catch (err) { $('calMsg').textContent = 'マイクを使えませんでした。設定でマイクを許可してください。'; }
+  finally { b.disabled = false; if (own && stream) stream.getTracks().forEach(t => t.stop()); }
+}
+$('calBtn').onclick = openCal;
+$('calSave').onclick = async () => {
+  const r = SC.calibration(cal.stages.map(x => ({ measuredDb: x.measuredDb, refDb: x.refDb })));
+  if (!r) { $('calMsg').textContent = '録った値と腕時計の値を、少なくとも1段入れてください。'; return; }
+  cal.result = r; cal.t = Date.now(); localStorage.setItem(LS + ':cal', JSON.stringify(cal));
+  await DB.add('events', { day: day.id, t: Date.now(), kind: 'calibration', result: r, ua: navigator.userAgent });
+  try { await rpc('survey_save_calib', { p_code: st.code, p_device: st.device, p_model: navigator.userAgent, p_data: r }); $('calMsg').textContent = '保存しました（補正 ' + (r.offset > 0 ? '+' : '') + r.offset + ' dB）。'; }
+  catch (e) { $('calMsg').textContent = 'この端末には保存しました。送信のときに一緒に送ります。'; }
+};
+
+// ===== 送信 =====
+async function pendingInfo() {
+  const [ph, au] = await Promise.all([DB.all('photos', day.id), DB.all('audio', day.id)]);
+  const un = ph.filter(x => !x.sent), ua = au.filter(x => !x.sent);
+  const size = un.reduce((t, x) => t + (x.blob ? x.blob.size : 0), 0) + ua.reduce((t, x) => t + (x.blob ? x.blob.size : 0), 0);
+  return { ph, au, un, ua, size };
+}
+$('moreBtn').onclick = async () => {
+  show('moreSheet', true);
+  const i = await pendingInfo();
+  $('sendInfo').innerHTML = '写真 <b>' + i.ph.length + '枚</b>（まだ送っていない ' + i.un.length + '枚）<br>音声 <b>' + i.au.length + '個</b>（まだ ' + i.ua.length + '個）<br>まだ送っていない量 約 <b>' + Math.round(i.size / 1048576) + 'MB</b>';
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { $('sendInfo').innerHTML += '<br><span class="sub">端末の空き：あと約' + Math.round((e.quota - e.usage) / 1048576) + 'MB 使えます</span>'; });
+  $('sendBtn').disabled = !CFG.surveyUploadUrl;
+  if (!CFG.surveyUploadUrl) $('sendMsg').textContent = '送信先がまだ設定されていません（係の人に伝えてください）。データは端末に残っています。';
+};
+function upName(kind, x) {
+  const ts = new Date(x.t || x.t1 || Date.now()).toISOString().replace(/[-:]/g, '').replace(/\..*/, '');
+  if (kind === 'photo') return 'photos/' + String(x.id).padStart(6, '0') + '_' + ts + '.jpg';
+  const ext = /mp4|aac/.test(x.mime || '') ? 'm4a' : 'webm';
+  return 'audio/' + x.run + '_' + String(x.seq).padStart(4, '0') + '.' + ext;
+}
+async function putFile(path, body, type) {
+  const base = CFG.surveyUploadUrl.replace(/\/$/, '');
+  const url = base + '/u/' + encodeURIComponent(day.id) + '/' + encodeURIComponent(st.team.code) + '/' + encodeURIComponent(st.device) + '/' + path.split('/').map(encodeURIComponent).join('/');
+  for (let k = 0; k < 4; k++) {
+    try {
+      const res = await fetch(url, { method: 'PUT', body, headers: { 'Content-Type': type, 'X-Survey-Code': st.code } });
+      if (res.ok) return true;
+      if (res.status === 401 || res.status === 403) throw Object.assign(new Error('code'), { fatal: true });
+    } catch (e) { if (e.fatal) throw e; }
+    await new Promise(r => setTimeout(r, 1500 * (k + 1)));
+  }
+  return false;
+}
+async function manifest() {
+  const [ph, au, tr, ev] = await Promise.all([DB.all('photos', day.id), DB.all('audio', day.id), DB.all('track', day.id), DB.all('events', day.id)]);
+  const calRes = JSON.parse(localStorage.getItem(LS + ':cal') || 'null');
+  return {
+    schema: 'ysm-survey/1', made: new Date().toISOString(),
+    day: { id: day.id, title: day.title, date: day.day }, team: { id: st.team.id, code: st.team.code, name: st.team.name }, device: st.device,
+    ua: navigator.userAgent, screen: [screen.width, screen.height], settings: S, calibration: calRes && calRes.result || null, counters: counters(), score: SC.score(counters(), S),
+    photos: ph.map(x => ({ file: upName('photo', x), t: x.t, kind: x.kind, lat: x.lat, lng: x.lng, acc: x.acc, kmh: x.kmh, head: x.head, w: x.w, h: x.h, quality: x.q, post: { faces: null, plates: null, labels: null } })),
+    audio: au.map(x => ({ file: upName('audio', x), run: x.run, seq: x.seq, t1: x.t1, mime: x.mime, note: '同じ run の音声は seq の順につなげると1つのファイルになる', post: { speechRemoved: null } })),
+    track: tr.map(p => [p.t, p.lat, p.lng, p.acc, p.kmh, p.ok, p.alt]), trackCols: ['t', 'lat', 'lng', 'acc', 'kmh', 'ok', 'alt'],
+    events: ev,
+    walkedPieces: Array.from(credited)
+  };
+}
+$('sendBtn').onclick = async () => {
+  if (R.on) { $('sendMsg').textContent = '先に「調査モードを止める」を押してください。'; return; }
+  $('sendBtn').disabled = true;
+  try {
+    await flushTrack();
+    const i = await pendingInfo(), items = i.un.map(x => ['photos', x]).concat(i.ua.map(x => ['audio', x]));
+    let done = 0, fail = 0;
+    for (const [store, x] of items) {
+      const ok = await putFile(upName(store === 'photos' ? 'photo' : 'audio', x), x.blob, x.blob.type || (store === 'photos' ? 'image/jpeg' : x.mime));
+      if (ok) { x.sent = Date.now(); await DB.put(store, x); done++; } else fail++;
+      $('sendBar').style.width = Math.round((done + fail) / Math.max(1, items.length) * 100) + '%';
+      $('sendMsg').textContent = '送っています… ' + (done + fail) + ' / ' + items.length;
+    }
+    const mf = await manifest();
+    const okM = await putFile('manifest.json', new Blob([JSON.stringify(mf)], { type: 'application/json' }), 'application/json');
+    if (!fail && okM) { $('sendMsg').innerHTML = '<b>送信完了</b>。おつかれさまでした。'; $('sendBar').style.width = '100%'; await DB.kvSet('sent:' + day.id, Date.now()); }
+    else $('sendMsg').textContent = '送れなかったものが ' + (fail + (okM ? 0 : 1)) + ' 個あります。Wi-Fiを確かめて、もう一度「送信」を押してください（送れた分はもう一度は送りません）。';
+  } catch (e) {
+    $('sendMsg').textContent = e.fatal ? '当日コードが受け付けられませんでした（調査の受付が閉じた可能性があります）。係の人に伝えてください。' : '送信できませんでした。Wi-Fiを確かめてもう一度押してください。';
+  }
+  $('sendBtn').disabled = false;
+};
+$('wipe').onclick = async () => {
+  const i = await pendingInfo();
+  if (i.un.length || i.ua.length) { alert('まだ送っていないデータがあります。先に送信してください。'); return; }
+  if (!confirm('この調査の写真と音声を、この端末から消します。送信済みのものだけです。よいですか？')) return;
+  for (const x of i.ph) await DB.del('photos', x.id);
+  for (const x of i.au) await DB.del('audio', x.id);
+  $('sendMsg').textContent = '端末から消しました。';
+};
+$('leave').onclick = () => {
+  if (R.on) { alert('先に「調査モードを止める」を押してください。'); return; }
+  st.team = null; saveSt(); show('moreSheet', false); pickTeam();
+};
+
+// ===== 地図の先読み（地理院タイル） =====
+$('prefetch').onclick = async () => {
+  if (!day.area || day.area.length < 3) return;
+  const bb = SC.bboxOfPoly(day.area), urls = [];
+  const tile = (lat, lng, z) => { const n = 2 ** z, x = Math.floor((lng + 180) / 360 * n), r = lat * Math.PI / 180, y = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n); return [x, y]; };
+  for (let z = 14; z <= 18; z++) {
+    const a = tile(bb[2] + 0.002, bb[1] - 0.002, z), b = tile(bb[0] - 0.002, bb[3] + 0.002, z);
+    for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) urls.push('https://cyberjapandata.gsi.go.jp/xyz/pale/' + z + '/' + x + '/' + y + '.png');
+  }
+  if (!('caches' in window)) { $('preMsg').textContent = 'この端末では先読みできません。'; return; }
+  const c = await caches.open('ysm-tiles'); let n = 0, bad = 0;
+  $('prefetch').disabled = true;
+  for (let i = 0; i < urls.length; i += 6) {
+    await Promise.all(urls.slice(i, i + 6).map(async u => {
+      try { if (!(await c.match(u))) { const r = await fetch(u, { mode: 'cors' }); if (r.ok) await c.put(u, r); else bad++; } } catch (e) { bad++; }
+      n++;
+    }));
+    $('preMsg').textContent = '地図を読み込んでいます… ' + n + ' / ' + urls.length;
+  }
+  $('preMsg').textContent = '地図を ' + (n - bad) + ' 枚読み込みました' + (bad ? '（' + bad + '枚は読めませんでした）' : '') + '。電波が弱い所でも地図が出ます。';
+  $('prefetch').disabled = false;
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if (!sb) { show('join', true); $('joinMsg').textContent = '部品を読み込めませんでした。電波のよい所で開き直してください。'; }
+else boot();
+</script>
+</body>
+</html>

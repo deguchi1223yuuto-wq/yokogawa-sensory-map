@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>まち歩き調査 写真の送り先を作る手順</title>
+<style>
+body{font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif;max-width:720px;margin:0 auto;padding:18px;line-height:1.75;color:#1d2b2a;background:#f6f8f7}
+h1{font-size:22px}h2{font-size:18px;margin-top:28px;border-left:5px solid #2f6f6a;padding-left:8px}
+ol li{margin:6px 0}.box{background:#fff;border:1px solid #d9e2e0;border-radius:10px;padding:12px 14px;margin:10px 0}
+code,.k{background:#eef3f2;border-radius:5px;padding:1px 6px;font-family:ui-monospace,Menlo,monospace}
+b.btn{background:#2f6f6a;color:#fff;border-radius:5px;padding:0 6px;font-weight:600}.small{font-size:13px;color:#55615f}
+textarea{width:100%;height:120px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+button{font-size:15px;padding:8px 14px;border-radius:8px;border:0;background:#2f6f6a;color:#fff}
+</style></head><body>
+<h1>写真と音声の送り先を作る手順</h1>
+<p>調査のあと、みんなのスマホから写真と音声をまとめて送る先を、Cloudflare（クラウドフレア）というサービスに作ります。パソコンで15分ほどです。画面の言葉は少し違うことがあります。迷ったら、その画面の写真を送ってください。</p>
+<div class="box small">使うもの：Cloudflare の <b>R2</b>（ファイルを置く場所）と <b>Workers</b>（受け付け係の小さなプログラム）。<br>
+量の目安：1人あたり写真と音声で 1〜2GB、10人で 10〜20GB。R2 は 10GB まで無料で、それを超えた分は 1GB あたり月 2円ほどです。R2 を使い始めるときにクレジットカードの登録を求められます。登録するかどうかは、ご自身で決めてください。</div>
+
+<h2>1. アカウントを作る</h2>
+<ol>
+<li><a href="https://dash.cloudflare.com/sign-up">dash.cloudflare.com/sign-up</a> を開き、メールアドレスとパスワードで登録します。</li>
+<li>届いたメールの確認リンクを押します。</li>
+<li>「何をしますか」のような質問が出たら、いちばん下の <b>Skip</b>（スキップ）で大丈夫です。</li>
+</ol>
+
+<h2>2. 置き場所（R2 バケット）を作る</h2>
+<ol>
+<li>左のメニューで <b>R2 object storage</b>（「Storage &amp; databases」の中にあることもあります）を押します。</li>
+<li>初めてのときは R2 を使い始める画面が出ます。案内にそって進めます（ここでカードの登録が出ます）。</li>
+<li><b class="btn">Create bucket</b> を押します。</li>
+<li>Bucket name に <code>yokogawa-survey</code> と入れます。Location は <b>Automatic</b> のままで大丈夫です。</li>
+<li>下の <b class="btn">Create bucket</b> を押します。</li>
+</ol>
+
+<h2>3. 受け付け係（Worker）を作る</h2>
+<ol>
+<li>左のメニューで <b>Workers &amp; Pages</b>（「Compute」の中にあることもあります）を押します。</li>
+<li><b class="btn">Create</b> または <b class="btn">Create application</b> を押します。</li>
+<li><b>Start with Hello World!</b>（Hello World から始める）を選びます。</li>
+<li>名前に <code>ysm-survey-upload</code> と入れて、<b class="btn">Deploy</b> を押します。</li>
+<li>できたら <b class="btn">Edit code</b>（コードを編集）を押します。</li>
+<li>左に <code>worker.js</code> の中身が出ます。中を全部消します（クリックしてから Ctrl+A、Delete。Mac は ⌘+A）。</li>
+<li>下の「コードをコピー」を押して、さっきの場所に貼り付けます（Ctrl+V。Mac は ⌘+V）。</li>
+<li>右上の <b class="btn">Deploy</b> を押します。</li>
+</ol>
+<div class="box"><button id="copy">コードをコピー</button> <span id="copyMsg" class="small"></span>
+<textarea id="code" readonly>読み込み中…</textarea>
+<p class="small">中身は <a href="worker/survey-upload.js">worker/survey-upload.js</a> と同じです。</p></div>
+
+<h2>4. 受け付け係と置き場所をつなぐ</h2>
+<ol>
+<li>左上の矢印などで Worker の画面（<code>ysm-survey-upload</code>）に戻ります。</li>
+<li>上のタブの <b>Bindings</b> を押します（「Settings」の中にあることもあります）。</li>
+<li><b class="btn">Add binding</b> を押し、<b>R2 bucket</b> を選びます。</li>
+<li>Variable name に <code>SURVEY</code>（大文字）と入れます。</li>
+<li>R2 bucket は <code>yokogawa-survey</code> を選びます。</li>
+<li><b class="btn">Add binding</b>（または Save / Deploy）を押します。</li>
+</ol>
+
+<h2>5. 動くか確かめる</h2>
+<ol>
+<li>Worker の画面に <code>ysm-survey-upload.〇〇〇.workers.dev</code> のような住所が出ています。それを押して開きます。</li>
+<li><code>"ok":true</code> と <code>"r2":true</code> が出ていれば完成です。<code>"r2":false</code> なら、4 のつなぐ設定をもう一度見てください。</li>
+<li>その住所（https から .dev まで）を、チャットで Claude に送ってください。こちらで参加者のページに設定します。</li>
+</ol>
+
+<h2>送られたデータを見るには</h2>
+<p>R2 の <code>yokogawa-survey</code> を開くと、<code>調査日の番号 / チームのコード / 端末の番号 /</code> の順にフォルダが並び、その中に <code>photos</code>（写真）、<code>audio</code>（音声）、<code>manifest.json</code>（位置や点検の結果）があります。中身の決まりは <a href="docs/survey.md">docs/survey.md</a> にあります。</p>
+<script>
+fetch('worker/survey-upload.js', { cache: 'no-store' }).then(r => r.text()).then(t => { document.getElementById('code').value = t; });
+document.getElementById('copy').onclick = async () => {
+  const t = document.getElementById('code'); try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); }
+  document.getElementById('copyMsg').textContent = 'コピーしました';
+};
+</script>
+</body></html>

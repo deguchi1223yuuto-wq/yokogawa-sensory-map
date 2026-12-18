@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>まち歩き調査（係の画面）</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--text:#22252a;--sub:#5d636b;--line:#e2e0d8;--accent:#2f6f6a;--soft:#e6f0ee;--danger:#a3412f}
+@media (prefers-color-scheme: dark){:root{--bg:#16181b;--card:#1f2226;--text:#eceae4;--sub:#a3a8ae;--line:#33373c;--accent:#7cc4bb;--soft:#20302e;--danger:#e08a78}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 10px}
+h2{font-size:17px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 12px}
+input,select{font:inherit;width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);margin:4px 0 10px}
+button{font:inherit;border:none;border-radius:10px;padding:10px 14px;background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:var(--soft);color:var(--text)}
+button.no{background:var(--danger)}
+button:disabled{opacity:.45}
+.small{font-size:13px;color:var(--sub)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.map{height:420px;border-radius:12px;overflow:hidden;margin:8px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px 12px}
+.grid label{font-size:13px;color:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle;margin-right:6px}
+.qr{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.qr svg{width:220px;height:220px;background:#fff;padding:6px;border-radius:8px}
+#bigQr{position:fixed;inset:0;background:#fff;color:#111;z-index:3000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#bigQr svg{width:min(80vh,80vw);height:auto}
+#bigQr p{font-size:28px;margin:0}
+.code{font-size:26px;font-weight:800;letter-spacing:.08em}
+.daylist button{margin:0 6px 6px 0}
+.noise{font-size:40px;font-weight:800;text-align:center;margin:8px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>まち歩き調査（係の画面）</h1>
+<p class="small">調査の範囲を地図に登録し、当日のQRコードを出し、チームに道を分けます。参加者の画面は <a href="survey.html">survey.html</a> です。</p>
+
+<div class="card" id="login">
+  <h2>ログイン</h2>
+  <p class="small">報告の確認と同じ、管理者のアカウントで入ります。</p>
+  <input id="email" type="email" placeholder="メールアドレス" autocomplete="username">
+  <input id="pw" type="password" placeholder="パスワード" autocomplete="current-password">
+  <button id="loginBtn">ログイン</button>
+  <p id="loginMsg" class="small"></p>
+</div>
+
+<div id="panel" hidden>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">調査の日</h2><button class="ghost" id="logout">ログアウト</button></div>
+    <div class="daylist" id="days"></div>
+    <button id="newDay">新しい調査の日を作る</button>
+  </div>
+
+  <!-- 新しい調査の日 -->
+  <div class="card" id="create" hidden>
+    <h2>新しい調査の日</h2>
+    <label class="small">名前</label><input id="cTitle" maxlength="80" placeholder="例：2月の横川まち歩き">
+    <label class="small">日付</label><input id="cDate" type="date">
+    <label class="small">調査の範囲（地図を押して角を順に置きます。3つ以上）</label>
+    <div class="row"><button class="ghost" data-go="yokogawa">横川へ</button><button class="ghost" data-go="mukainada">向洋へ</button><button class="ghost" id="undoPt">1つ戻す</button><button class="ghost" id="clearPt">消す</button><span class="small" id="areaInfo"></span></div>
+    <div class="map" id="cMap"></div>
+    <details><summary class="small">細かい設定（あとで変えられます）</summary><div class="grid" id="cSet"></div></details>
+    <div style="height:10px"></div>
+    <button id="cSave">道を読み込んで作る</button>
+    <p id="cMsg" class="small"></p>
+  </div>
+
+  <!-- 選んだ調査の日 -->
+  <div id="dayView" hidden>
+    <div class="card">
+      <h2 id="dTitle"></h2>
+      <div class="qr"><div id="dQr"></div><div>
+        <p class="small" style="margin:0">当日コード</p><p class="code" id="dCode"></p>
+        <p class="small">参加者はこのQRをスマホのカメラで読みます。</p>
+        <button id="bigQrBtn">QRを大きく表示</button>
+      </div></div>
+      <p class="small" id="dInfo"></p>
+    </div>
+    <div class="card">
+      <h2>チーム</h2>
+      <table><thead><tr><th>チーム</th><th>人数</th><th>担当</th><th>歩いた</th></tr></thead><tbody id="teams"></tbody></table>
+      <div style="height:10px"></div>
+      <div class="row"><button id="split">チームに道を分ける</button><button class="ghost" id="reload">いまの様子を読む</button></div>
+      <p class="small">道の長さが同じくらいになるよう、まとまった形で分けます。途中でチームが増えたら、もう一度押すと、まだ歩いていない道だけで分け直します。</p>
+      <p id="splitMsg" class="small"></p>
+      <div class="map" id="dMap"></div>
+    </div>
+    <div class="card">
+      <h2>音の大きさ合わせ（出発前）</h2>
+      <p class="small">全員のスマホを机に並べ、近くに腕時計（Apple Watch のノイズ）を置きます。スピーカーの音量は途中で変えません。「小」「中」「大」をそれぞれ流し、参加者は同じ段の「録る」を押します。流している間に腕時計の値を読み、終わったら全員に読み上げます。</p>
+      <div class="row"><button data-noise="0">小を流す</button><button data-noise="1">中を流す</button><button data-noise="2">大を流す</button><button class="ghost" id="noiseStop">止める</button></div>
+      <p class="noise" id="noiseTxt"></p>
+    </div>
+    <div class="card">
+      <h2>設定</h2>
+      <p class="small">ポイントの値や速さの上限など。仮の値です。変えたら「保存」を押すと、参加者の画面に次に開いたときから効きます。</p>
+      <div class="grid" id="dSet"></div>
+      <button id="saveSet">保存</button> <span class="small" id="setMsg"></span>
+    </div>
+    <div class="card">
+      <h2>そのほか</h2>
+      <div class="row">
+        <button class="ghost" id="dl">歩いた線と音合わせの値を保存（JSON）</button>
+        <button class="no" id="close">受付を閉じる</button>
+      </div>
+      <p class="small">「受付を閉じる」と、このコードでの参加・送信ができなくなります。全員の送信が終わってから押してください。</p>
+    </div>
+  </div>
+</div>
+</main>
+<div id="bigQr" hidden><div id="bigQrBox"></div><p id="bigQrCode"></p><p style="font-size:16px">押すと閉じます</p></div>
+
+<script src="config.js?v=4"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="route-core.js?v=3"></script>
+<script src="survey-core.js?v=1"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const SC = window.SurveyCore, RC = window.RouteCore || window.RC, cfg = window.SENSORY_CONFIG || {};
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+const PRESET = { yokogawa: [34.40972, 132.45056], mukainada: [34.376583, 132.505889] };
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tiles = () => L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 18, attribution: '地理院タイル ｜ 道の形 © OpenStreetMap 協力者' });
+
+// 設定の入力欄（表示名と、DEFAULTS のどの値か）
+const SET_FIELDS = [
+  ['photoEveryM', '写真の間隔（m）'], ['speedMaxKmh', '数える速さの上限（時速km）'], ['orientation', 'スマホの向き'], ['quietEveryMin', '「静かに」の間隔（分）'],
+  ['quietMinMoveM', '前の合図から動いた距離（m）'], ['quietSec', '静かにする長さ（秒）'], ['quietRetryMin', '声が入ったら何分後に'],
+  ['points.newMeter', 'ポイント：未踏の道1m'], ['points.cleanPhoto', 'ポイント：きれいな写真1枚'], ['points.cleanQuiet', 'ポイント：静かに成功1回'], ['points.caution', 'ポイント：ここ注意1回'],
+  ['sharpMin', 'ぶれ判定（小さいほど甘い）'], ['gpsMaxAccM', 'GPS誤差の上限（m）']
+];
+function renderSet(box, s) {
+  box.innerHTML = '';
+  SET_FIELDS.forEach(([k, label]) => {
+    const v = k.indexOf('.') > 0 ? s.points[k.split('.')[1]] : s[k];
+    const w = document.createElement('div');
+    w.innerHTML = '<label></label>' + (k === 'orientation' ? '<select><option value="portrait">縦</option><option value="landscape">横</option></select>' : '<input type="number" step="any">');
+    w.querySelector('label').textContent = label;
+    const inp = w.querySelector('input,select'); inp.value = v; inp.dataset.k = k;
+    box.appendChild(w);
+  });
+}
+function readSet(box) {
+  const out = { points: {} };
+  box.querySelectorAll('[data-k]').forEach(inp => {
+    const k = inp.dataset.k, v = k === 'orientation' ? inp.value : Number(inp.value);
+    if (k !== 'orientation' && !isFinite(v)) return;
+    if (k.indexOf('.') > 0) out.points[k.split('.')[1]] = v; else out[k] = v;
+  });
+  return out;
+}
+
+// ===== ログイン =====
+async function isAdmin() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return false;
+  const { data } = await sb.from('admins').select('user_id').eq('user_id', user.id).maybeSingle();
+  return !!data;
+}
+async function showPanel() {
+  if (await isAdmin()) { $('login').hidden = true; $('panel').hidden = false; loadDays(); }
+  else { const { data: { user } } = await sb.auth.getUser(); if (user) { $('loginMsg').textContent = 'このアカウントは管理者に登録されていません。'; await sb.auth.signOut(); } }
+}
+$('loginBtn').onclick = async () => {
+  $('loginMsg').textContent = 'ログイン中…';
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
+  if (error) { $('loginMsg').textContent = 'ログインできませんでした：' + error.message; return; }
+  $('loginMsg').textContent = ''; showPanel();
+};
+$('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+// ===== 調査の日の一覧 =====
+let days = [], cur = null, teams = [], walked = new Set(), dMap = null, dLayers = [];
+async function loadDays() {
+  const { data, error } = await sb.from('survey_days').select('id,code,title,day,active,created_at').order('created_at', { ascending: false }).limit(30);
+  if (error) { $('days').innerHTML = '<p class="small">読み込めませんでした：' + esc(error.message) + '</p>'; return; }
+  days = data || [];
+  $('days').innerHTML = days.length ? '' : '<p class="small">まだありません。</p>';
+  days.forEach(d => { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = (d.day || '') + ' ' + d.title + (d.active ? '' : '（受付終了）'); b.onclick = () => openDay(d.id); $('days').appendChild(b); });
+}
+
+// ===== 新しい調査の日 =====
+let cMap = null, pts = [], poly = null, ptMarks = [];
+$('newDay').onclick = () => {
+  $('create').hidden = false; $('dayView').hidden = true;
+  if (!cMap) {
+    cMap = L.map('cMap').setView(PRESET.yokogawa, 16); tiles().addTo(cMap);
+    cMap.on('click', e => { pts.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]); drawPoly(); });
+    renderSet($('cSet'), SC.settingsWith({}));
+  }
+  setTimeout(() => cMap.invalidateSize(), 50);
+};
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => cMap.setView(PRESET[b.dataset.go], 16));
+$('undoPt').onclick = () => { pts.pop(); drawPoly(); };
+$('clearPt').onclick = () => { pts = []; drawPoly(); };
+function drawPoly() {
+  if (poly) cMap.removeLayer(poly); ptMarks.forEach(m => cMap.removeLayer(m)); ptMarks = [];
+  poly = pts.length >= 2 ? L.polygon(pts, { color: '#2f6f6a', weight: 2, fillOpacity: .08 }).addTo(cMap) : null;
+  pts.forEach(p => ptMarks.push(L.circleMarker(p, { radius: 5, color: '#2f6f6a', fillOpacity: 1 }).addTo(cMap)));
+  $('areaInfo').textContent = pts.length >= 3 ? '広さ 約' + (SC.areaM2(pts) / 1e6).toFixed(2) + 'km²' : '';
+}
+$('cSave').onclick = async () => {
+  const title = $('cTitle').value.trim();
+  if (!title) { $('cMsg').textContent = '名前を入れてください。'; return; }
+  if (pts.length < 3) { $('cMsg').textContent = '地図で範囲の角を3つ以上置いてください。'; return; }
+  if (SC.areaM2(pts) > 6e6) { $('cMsg').textContent = '範囲が広すぎます（6km²まで）。'; return; }
+  $('cSave').disabled = true; $('cMsg').textContent = 'OpenStreetMap から道を読み込んでいます（1分ほど）…';
+  try {
+    const json = await RC.overpass(SC.roadsQuery(pts));
+    const s = readSet($('cSet')), roads = SC.piecesFromOverpass(json, pts, SC.settingsWith(s).pieceM);
+    if (!roads.length) throw new Error('範囲の中に道が見つかりませんでした');
+    const code = SC.randomCode(8);
+    const { data, error } = await sb.from('survey_days').insert({ code, title, day: $('cDate').value || null, area: pts, roads, settings: s }).select('id').single();
+    if (error) throw error;
+    $('cMsg').textContent = '作りました（道 ' + (SC.totalLen(roads) / 1000).toFixed(1) + 'km）。';
+    $('create').hidden = true; pts = []; drawPoly(); await loadDays(); openDay(data.id);
+  } catch (e) { $('cMsg').textContent = '作れませんでした：' + (e.message || e); }
+  $('cSave').disabled = false;
+};
+
+// ===== 選んだ調査の日 =====
+function joinUrl(d) { return location.origin + location.pathname.replace(/survey-admin\.html$/, '') + 'survey.html?d=' + d.code; }
+function qrSvg(text, cell) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell || 6, margin: 2, scalable: true }); }
+async function openDay(id) {
+  const { data, error } = await sb.from('survey_days').select('*').eq('id', id).single();
+  if (error) { alert('読み込めませんでした：' + error.message); return; }
+  cur = data; $('create').hidden = true; $('dayView').hidden = false;
+  $('dTitle').textContent = cur.title + (cur.day ? '（' + cur.day + '）' : '') + (cur.active ? '' : '　受付終了');
+  $('dCode').textContent = cur.code; $('dQr').innerHTML = qrSvg(joinUrl(cur));
+  $('dInfo').textContent = '調べる道 ' + (SC.totalLen(cur.roads) / 1000).toFixed(1) + 'km（' + cur.roads.length + '区間）・範囲 約' + (SC.areaM2(cur.area) / 1e6).toFixed(2) + 'km²';
+  renderSet($('dSet'), SC.settingsWith(cur.settings));
+  if (!dMap) { dMap = L.map('dMap'); tiles().addTo(dMap); }
+  setTimeout(() => { dMap.invalidateSize(); dMap.fitBounds(L.polygon(cur.area).getBounds(), { padding: [10, 10] }); }, 50);
+  await refresh();
+}
+async function refresh() {
+  const [{ data: ts }, { data: tr }] = await Promise.all([
+    sb.from('survey_teams').select('*').eq('day_id', cur.id).order('created_at'),
+    sb.from('survey_tracks').select('id,team_id,line').eq('day_id', cur.id).order('id').limit(20000)
+  ]);
+  teams = ts || [];
+  walked = SC.walkedPieces(SC.pieceIndex(cur.roads), (tr || []).map(r => r.line), SC.settingsWith(cur.settings));
+  const tb = $('teams'); tb.innerHTML = '';
+  if (!teams.length) tb.innerHTML = '<tr><td colspan="4" class="small">まだチームがありません。</td></tr>';
+  teams.forEach(t => {
+    let all = 0, done = 0; t.pieces.forEach(i => { const l = SC.pieceLen(cur.roads[i]); all += l; if (walked.has(i)) done += l; });
+    const tr2 = document.createElement('tr');
+    tr2.innerHTML = '<td><span class="dot" style="background:' + esc(t.color) + '"></span>' + esc(t.name) + ' <span class="small">' + esc(t.code) + '</span></td><td>' + t.members + '</td><td>' + (all ? (all / 1000).toFixed(2) + 'km' : '—') + '</td><td>' + (all ? Math.round(done / all * 100) + '%' : '—') + '</td>';
+    tb.appendChild(tr2);
+  });
+  dLayers.forEach(l => dMap.removeLayer(l)); dLayers = [];
+  dLayers.push(L.polygon(cur.area, { color: '#555', weight: 1.5, dashArray: '4 4', fill: false }).addTo(dMap));
+  const assigned = new Set(); teams.forEach(t => t.pieces.forEach(i => assigned.add(i)));
+  const seg = i => [[cur.roads[i][0], cur.roads[i][1]], [cur.roads[i][2], cur.roads[i][3]]];
+  const free = []; cur.roads.forEach((r, i) => { if (!assigned.has(i) && !walked.has(i)) free.push(seg(i)); });
+  dLayers.push(L.polyline(free, { color: '#888', weight: 2, opacity: .6 }).addTo(dMap));
+  teams.forEach(t => dLayers.push(L.polyline(t.pieces.filter(i => !walked.has(i)).map(seg), { color: t.color, weight: 4, opacity: .85 }).addTo(dMap)));
+  dLayers.push(L.polyline(Array.from(walked).map(seg), { color: '#bbb', weight: 2, opacity: .8 }).addTo(dMap));
+  (tr || []).forEach(r => { const t = teams.find(x => x.id === r.team_id); dLayers.push(L.polyline(r.line, { color: t ? t.color : '#333', weight: 1.5, opacity: .7, dashArray: '2 3' }).addTo(dMap)); });
+}
+$('reload').onclick = refresh;
+$('split').onclick = async () => {
+  await refresh();
+  const act = teams.filter(t => t.members > 0);
+  if (!act.length) { $('splitMsg').textContent = 'まだチームがありません。参加者に「新しいチームを作る」を押してもらってください。'; return; }
+  if (act.some(t => t.pieces.length) && !confirm('いまの担当を、まだ歩いていない道で分け直します。よいですか？')) return;
+  $('split').disabled = true;
+  const groups = SC.partition(cur.roads, act.length, walked);
+  // 前の担当と重なりが大きい順に、なるべく同じチームに同じ場所を渡す
+  const order = [], used = new Set();
+  act.forEach(t => {
+    const old = new Set(t.pieces); let best = -1, bestN = -1;
+    groups.forEach((g, gi) => { if (used.has(gi)) return; let n = 0; g.forEach(i => { if (old.has(i)) n++; }); if (n > bestN) { bestN = n; best = gi; } });
+    used.add(best); order.push([t, groups[best]]);
+  });
+  try {
+    for (const [t, g] of order) { const { error } = await sb.from('survey_teams').update({ pieces: g }).eq('id', t.id); if (error) throw error; }
+    for (const t of teams) { if (t.members > 0 || !t.pieces.length) continue; const { error } = await sb.from('survey_teams').update({ pieces: [] }).eq('id', t.id); if (error) throw error; }
+    $('splitMsg').textContent = act.length + 'チームに分けました。参加者の地図には30秒以内に出ます。';
+  } catch (e) { $('splitMsg').textContent = '保存できませんでした：' + e.message; }
+  $('split').disabled = false; refresh();
+};
+$('saveSet').onclick = async () => {
+  const s = readSet($('dSet'));
+  const { error } = await sb.from('survey_days').update({ settings: s }).eq('id', cur.id);
+  $('setMsg').textContent = error ? '保存できませんでした：' + error.message : '保存しました。'; if (!error) cur.settings = s;
+};
+$('close').onclick = async () => {
+  if (!confirm('受付を閉じると、このコードでの参加と送信ができなくなります。全員の送信は終わりましたか？')) return;
+  const { error } = await sb.from('survey_days').update({ active: false }).eq('id', cur.id);
+  if (error) alert(error.message); else { await loadDays(); openDay(cur.id); }
+};
+$('dl').onclick = async () => {
+  const [{ data: tr }, { data: cal }] = await Promise.all([
+    sb.from('survey_tracks').select('*').eq('day_id', cur.id).order('id').limit(20000),
+    sb.from('survey_calib').select('*').eq('day_id', cur.id).order('id')
+  ]);
+  const blob = new Blob([JSON.stringify({ day: cur, teams, tracks: tr, calibration: cal }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'survey-' + cur.code + '.json'; a.click();
+};
+$('bigQrBtn').onclick = () => { $('bigQrBox').innerHTML = qrSvg(joinUrl(cur), 10); $('bigQrCode').textContent = cur.code; $('bigQr').hidden = false; };
+$('bigQr').onclick = () => $('bigQr').hidden = true;
+
+// ===== 音合わせ用のピンクノイズ（3段階、各20秒） =====
+let noise = null;
+const NOISE_DB = [-30, -20, -10], NOISE_SEC = 20;
+function pinkBuffer(ac) {
+  const n = ac.sampleRate * 4, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for (let i = 0; i < n; i++) { // Paul Kellet の方法
+    const w = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.96900 * b2 + w * 0.1538520; b3 = 0.86650 * b3 + w * 0.3104856;
+    b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
+    d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+  }
+  return buf;
+}
+function stopNoise() { if (noise) { try { noise.src.stop(); } catch (e) {} clearInterval(noise.timer); noise.ac.close(); noise = null; } $('noiseTxt').textContent = ''; }
+document.querySelectorAll('[data-noise]').forEach(b => b.onclick = async () => {
+  stopNoise();
+  const lv = +b.dataset.noise, ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
+  const src = ac.createBufferSource(); src.buffer = pinkBuffer(ac); src.loop = true;
+  const g = ac.createGain(); g.gain.value = Math.pow(10, NOISE_DB[lv] / 20) * 3; src.connect(g).connect(ac.destination);
+  const t0 = Date.now(); src.start();
+  noise = { ac, src, timer: setInterval(() => { const left = NOISE_SEC + 2 - Math.floor((Date.now() - t0) / 1000); $('noiseTxt').textContent = ['小', '中', '大'][lv] + ' 残り ' + Math.max(0, left) + '秒'; if (left <= 0) { stopNoise(); $('noiseTxt').textContent = '終わり。腕時計の値を読み上げてください'; } }, 250) };
+});
+$('noiseStop').onclick = stopNoise;
+
+sb.auth.onAuthStateChange(() => {});
+showPanel();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# コマンドで公開する人向け（画面から設定するときは使わない）
+name = "ysm-survey-upload"
+main = "survey-upload.js"
+compatibility_date = "2026-12-01"
+
+[[r2_buckets]]
+binding = "SURVEY"
+bucket_name = "yokogawa-survey"
+
+[vars]
+SUPABASE_URL = "https://bmrsipwxddtnaxwenvyb.supabase.co"
+SUPABASE_KEY = "sb_publishable_uMIoIyuRZSIvDiqACb8Tnw_-B3kYEef"
+ALLOW_ORIGIN = "https://deguchi1223yuuto-wq.github.io"

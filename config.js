@@ -2,5 +2,7 @@
 // どちらもページに載せて公開する前提の値です（service_role / secret の鍵は絶対に入れないこと）。
 window.SENSORY_CONFIG = {
   supabaseUrl: "https://bmrsipwxddtnaxwenvyb.supabase.co",
-  supabaseAnonKey: "sb_publishable_uMIoIyuRZSIvDiqACb8Tnw_-B3kYEef"
+  supabaseAnonKey: "sb_publishable_uMIoIyuRZSIvDiqACb8Tnw_-B3kYEef",
+  // まち歩き調査の写真・音声の送り先（Cloudflare Worker の住所）。設定がすむまで空のまま
+  surveyUploadUrl: ""
 };
