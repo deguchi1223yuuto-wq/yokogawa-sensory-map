@@ -9,6 +9,7 @@
 | `survey.html` | 参加者 | 当日コードで参加、チームを作る・入る、調査モード（写真・音声・位置）、ここ注意、音合わせ、送信 |
 | `survey-admin.html` | 係（管理者アカウント） | 調査の日を作る（地図で範囲を囲む）、参加QR、チームに道を分ける、進み具合、音合わせ用のピンクノイズ、設定、受付を閉じる |
 | `survey-setup.html` | 準備する人 | Cloudflare（R2 と Worker）の設定手順 |
+| `survey-setup-google.html` | 準備する人 | Googleドライブ（Apps Script）の設定手順。カード登録なし |
 | `worker/survey-upload.js` | Cloudflare | 当日コードを持つ人の写真・音声だけを R2 に保存 |
 | `survey-core.js` | 共通 | 道の切り分け、チーム分け、歩いた道の判定、写真と音の点検、点数 |
 | `supabase/survey.sql` | Supabase | survey_days / survey_teams / survey_tracks / survey_calib と、参加者が使う関数 |

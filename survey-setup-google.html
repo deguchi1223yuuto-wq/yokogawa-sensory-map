@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>まち歩き調査 Googleドライブに送り先を作る手順</title>
+<style>
+body{font-family:system-ui,-apple-system,"Hiragino Sans",sans-serif;max-width:720px;margin:0 auto;padding:18px;line-height:1.75;color:#1d2b2a;background:#f6f8f7}
+h1{font-size:22px}h2{font-size:18px;margin-top:28px;border-left:5px solid #2f6f6a;padding-left:8px}
+ol li{margin:6px 0}.box{background:#fff;border:1px solid #d9e2e0;border-radius:10px;padding:12px 14px;margin:10px 0}
+code{background:#eef3f2;border-radius:5px;padding:1px 6px;font-family:ui-monospace,Menlo,monospace}
+b.btn{background:#2f6f6a;color:#fff;border-radius:5px;padding:0 6px;font-weight:600}.small{font-size:13px;color:#55615f}
+textarea{width:100%;height:120px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+button{font-size:15px;padding:8px 14px;border-radius:8px;border:0;background:#2f6f6a;color:#fff}
+</style></head><body>
+<h1>写真と音声の送り先を Googleドライブに作る手順</h1>
+<p>調査のあと、みんなのスマホから写真と音声を、ご自身の Googleドライブの1つのフォルダにまとめて送れるようにします。パソコンで10分ほどです。カードの登録はいりません。画面の言葉は少し違うことがあります。迷ったら、その画面の写真を送ってください。</p>
+<div class="box small">使うもの：Google の <b>Apps Script</b>（ドライブに保存する小さなプログラム）。<br>
+量の目安：1人あたり写真と音声で 1〜2GB、10人で 10〜20GB。無料の Google アカウントのドライブは 15GB までなので、足りないときは空きを作るか、調査を何日かに分けて送ってください。<br>
+保存先のフォルダ「横川まち歩き調査（送られたデータ）」は共有しません。中を見られるのはご自身だけです。</div>
+
+<h2>1. プログラムを作る</h2>
+<ol>
+<li>パソコンのブラウザで、いつも使う Google アカウントにログインした状態で <a href="https://script.google.com/home">script.google.com/home</a> を開きます。</li>
+<li>左上の <b class="btn">新しいプロジェクト</b> を押します。</li>
+<li>左上の「無題のプロジェクト」を押して、名前を <code>横川まち歩き調査の受け口</code> にします。</li>
+<li>真ん中に <code>function myFunction() {</code> と書かれた場所があります。中を全部消します（クリックしてから Ctrl+A、Delete。Mac は ⌘+A）。</li>
+<li>下の「コードをコピー」を押して、さっきの場所に貼り付けます（Ctrl+V。Mac は ⌘+V）。</li>
+<li>上のフロッピーの形のボタン（保存）を押します。</li>
+</ol>
+<div class="box"><button id="copy">コードをコピー</button> <span id="copyMsg" class="small"></span>
+<textarea id="code" readonly>読み込み中…</textarea>
+<p class="small">中身は <a href="gas/survey-upload.gs">gas/survey-upload.gs</a> と同じです。</p></div>
+
+<h2>2. フォルダを作って、許可を出す</h2>
+<ol>
+<li>上の <b class="btn">実行</b> の右にある関数の選び欄で <code>setup</code> を選びます。</li>
+<li><b class="btn">実行</b> を押します。</li>
+<li>「承認が必要です」と出たら <b>権限を確認</b> を押し、ご自身のアカウントを選びます。</li>
+<li>「このアプリは Google で確認されていません」と出たら、左下の <b>詳細</b> を押し、いちばん下の <b>横川まち歩き調査の受け口（安全ではないページ）に移動</b> を押します。ご自身で作ったプログラムなので、この表示が出るのはふつうです。</li>
+<li>許可する内容（ドライブのファイルを見る・作る、外部のサービスにつなぐ）を読んで、よければ <b class="btn">許可</b> を押します。</li>
+<li>下に「実行完了」と出れば、ドライブにフォルダができています。</li>
+</ol>
+
+<h2>3. 受け口として公開する</h2>
+<ol>
+<li>右上の <b class="btn">デプロイ</b> を押し、<b>新しいデプロイ</b> を選びます。</li>
+<li>「種類の選択」の横の歯車を押して、<b>ウェブアプリ</b> を選びます。</li>
+<li>「次のユーザーとして実行」は <b>自分</b> にします。</li>
+<li>「アクセスできるユーザー」は <b>全員</b> にします。参加者が Google にログインしなくても送れるようにするためです。当日コードを知らない人のデータは受け取りません。</li>
+<li><b class="btn">デプロイ</b> を押します。</li>
+<li>「ウェブアプリ」の下に <code>https://script.google.com/macros/s/〇〇〇/exec</code> という住所が出ます。<b>コピー</b> を押します。</li>
+</ol>
+
+<h2>4. 動くか確かめる</h2>
+<ol>
+<li>コピーした住所を、新しいタブに貼り付けて開きます。</li>
+<li><code>"ok":true</code> と <code>"root":true</code> が出ていれば完成です。</li>
+<li>その住所（https から /exec まで）を、チャットで Claude に送ってください。こちらで参加者のページに設定します。</li>
+</ol>
+<p class="small">あとでプログラムを直したときは、デプロイ → <b>デプロイを管理</b> → 鉛筆のボタン → バージョンを「新バージョン」にして <b>デプロイ</b> を押すと、同じ住所のまま新しくなります。</p>
+
+<h2>送られたデータを見るには</h2>
+<p>Googleドライブの「横川まち歩き調査（送られたデータ）」を開くと、<code>調査日の番号 / チームのコード / 端末の番号 /</code> の順にフォルダが並び、その中に <code>photos</code>（写真）、<code>audio</code>（音声）、<code>manifest.json</code>（位置や点検の結果）があります。中身の決まりは <a href="docs/survey.md">docs/survey.md</a> にあります。</p>
+<script>
+fetch('gas/survey-upload.gs', { cache: 'no-store' }).then(r => r.text()).then(t => { document.getElementById('code').value = t; });
+document.getElementById('copy').onclick = async () => {
+  const t = document.getElementById('code'); try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); }
+  document.getElementById('copyMsg').textContent = 'コピーしました';
+};
+</script>
+</body></html>
